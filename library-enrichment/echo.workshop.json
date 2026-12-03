@@ -2,8 +2,8 @@
   "type": "echo-workshop-item",
   "schemaVersion": 1,
   "id": "community.library-enrichment",
-  "title": "曲库补全",
-  "version": "1.2.0",
+  "title": "元数据补全",
+  "version": "1.6.0",
   "content": { "kind": "plugin-package" },
   "gpui": {
     "protocol": 1,

@@ -1,268 +1,246 @@
 import { createProviders } from './providers.mjs';
 import { makeView } from './view.mjs';
-import { BatchStore, batchDisposition, compareIds } from './batch.mjs';
+import { batchDisposition, quickPlan } from './batch.mjs';
+import { LibraryScan } from './scan.mjs';
+import { ResultStore, prepareResultRoot } from './store.mjs';
 import {
-    KINDS, LABELS, PAGE_SIZE, candidatesFor, defaultQuery, emptyResults,
-    fieldsFor, fillKinds, lookupKinds, matchesFilter, reportKinds,
+    KINDS, LABELS, PAGE_SIZE, TAGS, TITLE, candidatesFor, defaultQuery, emptyResults,
+    fieldsFor, fillKinds, lookupKinds, reportScopes,
 } from './inventory.mjs';
 
 const PAGE = 'library-enrichment';
+const LOOKUP_CONCURRENCY = 3;
+const scopes = Object.keys(LABELS);
 const yieldToHost = () => new Promise(resolve => setTimeout(resolve, 0));
 let stop;
 
-export function activate({ library, lyrics, artwork, network, pages }) {
+export async function activate({ library, lyrics, artwork, network, pages, dataRoot, hostInvoke }) {
+    const host = await hostInvoke?.('host.describe');
+    const embeddedLyrics = host?.features?.includes('library.enrichment.embeddedLyrics') ?? false;
     const { providers, readLyrics } = createProviders(network);
-    const pickCounts = { all: 0, cover: 0, lyrics: 0, tags: 0 };
+    const pickCounts = Object.fromEntries(scopes.map(scope => [scope, 0]));
     const state = {
-        summary: null, scanComplete: false, filter: 'all', tracks: [], more: false,
-        cursor: null, history: [], pageNumber: 1, picks: new Map(), pickCounts,
-        screen: 'inventory', batch: null, detail: null, job: null, notice: '',
+        scan: null, filter: 'all', showFields: false, rows: [], next: null, anchors: [0],
+        picks: new Map(), pickCounts, screen: 'inventory', batch: null, detail: null, job: null, notice: '',
     };
     const actions = {};
     let stopped = false;
+    let resultRoot;
     const refresh = () => { if (!stopped) pages.invalidate(PAGE); };
     const render = () => makeView(state, actions);
-    const register = (name, handler, duringJob = false) => {
+
+    function register(name, handler, screen = 'inventory') {
         actions[name] = pages.registerAction(name, async request => {
-            if (!state.job || duringJob) await handler(request);
+            if (name === 'cancel' || (!state.job && state.screen === screen)) await handler(request);
             return render();
         });
-    };
+    }
 
-    function launch(label, work, { cancellable = true, type = '' } = {}) {
+    function launch(type, label, work, cancellable = true) {
         state.notice = '';
-        const task = { label, type, cancelled: false, cancellable };
-        state.job = task;
-        task.finished = yieldToHost().then(async () => {
-            if (task.cancelled) return;
-            try { await work(task); }
-            catch (error) { if (!task.cancelled) state.notice = String(error?.message ?? error); }
+        const job = { label, type, cancelled: false, cancellable };
+        state.job = job;
+        job.finished = yieldToHost().then(async () => {
+            if (job.cancelled) return;
+            try { await work(job); }
+            catch (error) { if (!job.cancelled) state.notice = String(error?.message ?? error); }
         }).finally(() => {
-            if (state.job === task) {
+            if (state.job === job) {
                 state.job = null;
                 refresh();
             }
         });
     }
 
-    function resetList(filter) {
-        Object.assign(state, { filter, tracks: [], cursor: null, more: false, history: [], pageNumber: 1 });
-    }
-
-    function takeBatch() {
-        const old = state.batch;
+    async function takeBatch() {
+        const previous = state.batch;
         state.batch = null;
-        return old?.store?.close();
-    }
-
-    function updatePick(id, scopes) {
-        const previous = state.picks.get(id);
-        if (previous) for (const scope of previous) pickCounts[scope]--;
-        if (scopes.length) {
-            state.picks.set(id, scopes);
-            for (const scope of scopes) pickCounts[scope]++;
-        } else state.picks.delete(id);
-    }
-
-    function trackScopes(track) {
-        const kinds = fillKinds(track);
-        return kinds.length ? ['all', ...kinds] : [];
+        await previous?.store?.close();
     }
 
     function clearPicks() {
         state.picks.clear();
-        for (const scope of Object.keys(pickCounts)) pickCounts[scope] = 0;
+        for (const scope of scopes) pickCounts[scope] = 0;
     }
 
-    register('scan', () => launch('正在检查曲库', async task => {
-        await takeBatch();
-        state.summary = { scanned: 0, all: 0, cover: 0, lyrics: 0, tags: 0, inaccessible: 0,
-            eligible: { all: 0, cover: 0, lyrics: 0, tags: 0 } };
-        state.scanComplete = false;
-        clearPicks();
-        resetList('all');
-        let after = null;
-        let lastRefresh = 0;
-        do {
-            const batch = await library.enrichment.scan(after);
-            if (task.cancelled) return;
-            for (const track of batch.tracks) {
-                state.summary.scanned++;
-                for (const scope of trackScopes(track)) state.summary.eligible[scope]++;
-                for (const key of Object.keys(LABELS)) {
-                    if (matchesFilter(track, key)) state.summary[key]++;
-                }
-                if (matchesFilter(track, 'all')) {
-                    if (state.tracks.length < PAGE_SIZE) state.tracks.push(track);
-                    else state.more = true;
-                }
+    function setPick(row, picked) {
+        const previous = state.picks.get(row.track.id);
+        if (previous) {
+            for (const scope of reportScopes(previous.track)) {
+                if (lookupKinds(previous.track, scope).length) pickCounts[scope]--;
             }
-            after = batch.next;
-            if (Date.now() - lastRefresh >= 300) {
-                lastRefresh = Date.now();
-                refresh();
-            }
-            await yieldToHost();
-        } while (after && !task.cancelled);
-        state.scanComplete = !task.cancelled;
-    }, { type: 'scan' }));
-
-    async function inspectPage(after, filter, task) {
-        const tracks = [];
-        do {
-            const batch = await library.enrichment.scan(after);
-            if (task.cancelled) return;
-            tracks.push(...batch.tracks.filter(track => matchesFilter(track, filter)));
-            after = batch.next;
-            if (!after || tracks.length > PAGE_SIZE) break;
-            await yieldToHost();
-        } while (!task.cancelled);
-        if (task.cancelled) return;
-        state.tracks = tracks.slice(0, PAGE_SIZE);
-        state.more = tracks.length > PAGE_SIZE;
-        for (const track of state.tracks) {
-            if (state.picks.has(track.id)) updatePick(track.id, trackScopes(track));
         }
+        if (picked && fillKinds(row.track).length) {
+            state.picks.set(row.track.id, row);
+            for (const scope of reportScopes(row.track)) {
+                if (lookupKinds(row.track, scope).length) pickCounts[scope]++;
+            }
+        } else state.picks.delete(row.track.id);
     }
 
-    register('filter', ({ data }) => {
-        if (!Object.hasOwn(LABELS, data) || data === state.filter) return;
-        launch('正在打开筛选结果', async task => {
-            await inspectPage(null, data, task);
-            if (!task.cancelled) Object.assign(state, { filter: data, cursor: null, history: [], pageNumber: 1 });
+    async function readInventory(filter, anchors, job) {
+        const page = await state.scan.page(filter, anchors.at(-1), PAGE_SIZE, { cancelled: () => job?.cancelled });
+        if (!job?.cancelled) Object.assign(state, { filter, anchors, rows: page.rows, next: page.next });
+    }
+
+    function runScan(restart) {
+        launch('scan', '正在扫描整个本地曲库', async job => {
+            if (restart || !state.scan) {
+                const previous = state.scan;
+                resultRoot ??= await prepareResultRoot(dataRoot);
+                state.scan = await LibraryScan.create(resultRoot);
+                clearPicks();
+                Object.assign(state, { filter: 'all', rows: [], next: null, anchors: [0] });
+                await previous?.close();
+                await takeBatch();
+            }
+            const scan = state.scan;
+            let lastRefresh = 0;
+            try {
+                while (!scan.complete && !job.cancelled) {
+                    const page = await library.enrichment.scan(scan.after);
+                    if (job.cancelled) break;
+                    await scan.append(page);
+                    if (Date.now() - lastRefresh >= 280) {
+                        lastRefresh = Date.now();
+                        refresh();
+                    }
+                    await yieldToHost();
+                }
+            } finally {
+                await readInventory(state.filter, state.anchors);
+                if (job.cancelled) state.notice = '扫描已暂停。可以查看已有结果，或从断点继续。';
+            }
         });
-    });
-    register('turn', ({ data }) => {
-        const next = data === 'next';
-        if (next ? !state.more || !state.tracks.length : !state.history.length) return;
-        launch('正在加载曲目', async task => {
-            const after = next ? state.tracks.at(-1).id : state.history.at(-1);
-            await inspectPage(after, state.filter, task);
-            if (task.cancelled) return;
-            if (next) {
-                state.history.push(state.cursor);
-                if (state.history.length > 128) state.history.shift();
-            } else state.history.pop();
-            state.cursor = after;
-            state.pageNumber += next ? 1 : -1;
-        });
-    });
+    }
+
+    register('scan', () => runScan(true));
+    register('scan-resume', () => { if (state.scan && !state.scan.complete) runScan(false); });
     register('cancel', () => {
         if (state.job?.cancellable) state.job.cancelled = true;
-    }, true);
-
+    });
+    register('fields', () => { state.showFields = !state.showFields; });
+    register('filter', ({ data }) => {
+        if (!state.scan || !Object.hasOwn(LABELS, data) || data === state.filter) return;
+        launch('page', '正在打开筛选结果', job => readInventory(data, [0], job));
+    });
+    register('turn', ({ data }) => {
+        if (!state.scan) return;
+        const anchors = data === 'next' && state.next !== null ? [...state.anchors, state.next]
+            : data === 'previous' && state.anchors.length > 1 ? state.anchors.slice(0, -1) : null;
+        if (anchors) launch('page', '正在加载曲目', job => readInventory(state.filter, anchors, job));
+    });
     register('pick', ({ data }) => {
-        const track = state.tracks.find(track => track.id === data);
-        if (!track || !lookupKinds(track, state.filter).length) return;
-        updatePick(data, state.picks.has(data) ? [] : trackScopes(track));
+        const row = state.rows.find(row => row.track.id === data);
+        if (row && lookupKinds(row.track, state.filter).length) setPick(row, !state.picks.has(data));
     });
     register('pick-page', () => {
-        const eligible = state.tracks.filter(track => lookupKinds(track, state.filter).length);
-        const clear = eligible.every(track => state.picks.has(track.id));
-        for (const track of eligible) updatePick(track.id, clear ? [] : trackScopes(track));
+        const eligible = state.rows.filter(row => lookupKinds(row.track, state.filter).length);
+        const picked = eligible.some(row => !state.picks.has(row.track.id));
+        for (const row of eligible) setPick(row, picked);
     });
     register('clear', clearPicks);
 
-    async function lookup(track, query, kinds, results, task, update) {
+    async function lookup(track, query, kinds, results, job, update, scope) {
         for (const kind of kinds) results[kind] = { matches: [], failures: [] };
         if (!query.title) return;
         for (const provider of providers) {
-            if (task.cancelled) return;
+            if (job.cancelled) return;
             const supported = kinds.filter(kind => provider.kinds.includes(kind));
             if (!supported.length) continue;
             let groups, failure;
-            try { groups = await provider.lookup(track, query, supported); }
+            try { groups = await provider.lookup(track, query, supported, scope); }
             catch (error) { failure = `${provider.title} · ${String(error?.message ?? error).slice(0, 72)}`; }
-            if (task.cancelled) return;
+            if (job.cancelled) return;
             for (const kind of supported) {
                 if (failure) results[kind].failures.push(failure);
-                else {
-                    const sorted = [...results[kind].matches, ...groups[kind]].sort((a, b) => b.score - a.score);
-                    results[kind].matches = sorted;
-                }
+                else results[kind].matches = [...results[kind].matches, ...groups[kind]].sort((a, b) => b.score - a.score);
             }
             update?.();
             await yieldToHost();
         }
     }
 
-    async function findBatch(batch, task) {
-        batch.store ??= await BatchStore.create();
-        while (!task.cancelled && !batch.done) {
-            const { selection } = batch;
-            if (selection && batch.selectionOffset === selection.length) {
+    async function findBatch(batch, job) {
+        batch.store ??= await ResultStore.create(resultRoot);
+        while (!job.cancelled && !batch.done) {
+            const { selection, offset, scope } = batch;
+            const selected = selection?.slice(offset, offset + LOOKUP_CONCURRENCY);
+            const rows = selected
+                ? (await state.scan.store.positions(selected.map(row => row.position)))
+                    .map((track, index) => ({ position: selected[index].position, track }))
+                    .filter(row => lookupKinds(row.track, scope).length)
+                : (await state.scan.page(scope, offset, LOOKUP_CONCURRENCY, {
+                    eligible: true, cancelled: () => job.cancelled,
+                })).rows;
+            if (job.cancelled) break;
+            if (!rows.length && selected?.length) {
+                batch.target -= selected.length;
+                batch.offset += selected.length;
+                continue;
+            }
+            if (!rows.length) {
+                batch.target = batch.count;
                 batch.done = true;
                 break;
             }
-            const after = selection
-                ? (BigInt(selection[batch.selectionOffset]) - 1n).toString()
-                : batch.after;
-            const result = await library.enrichment.scan(after);
-            for (const track of result.tracks) {
-                if (task.cancelled) break;
-                if (selection) {
-                    while (batch.selectionOffset < selection.length && compareIds(selection[batch.selectionOffset], track.id) < 0) {
-                        batch.selectionOffset++;
-                    }
-                    if (selection[batch.selectionOffset] !== track.id) continue;
-                }
-                const kinds = lookupKinds(track, batch.scope);
-                if (kinds.length) {
-                    const item = { index: batch.count, track, kinds, query: defaultQuery(track), searched: kinds, results: emptyResults() };
-                    batch.current = track.title || '未命名曲目';
-                    refresh();
-                    await lookup(track, item.query, kinds, item.results, task);
-                    if (task.cancelled) break;
-                    await batch.store.put(item.index, item);
-                    batch.count++;
-                    batch[batchDisposition(item, batch.scope)]++;
-                    if (Math.floor(item.index / PAGE_SIZE) === batch.page) batch.rows.push(item);
-                }
-                if (selection) batch.selectionOffset++;
-                batch.after = track.id;
+            batch.current = rows.map(row => row.track.title || '未命名曲目');
+            refresh();
+            const items = await Promise.all(rows.map(async ({ position, track }, index) => {
+                const kinds = lookupKinds(track, scope);
+                const item = { index: batch.count + index, position, track, kinds, query: defaultQuery(track),
+                    searched: kinds, results: emptyResults() };
+                await lookup(track, item.query, kinds, item.results, job, null, scope);
+                return item;
+            }));
+            if (job.cancelled) break;
+            await batch.store.put(batch.count, items);
+            for (const item of items) {
+                batch[batchDisposition(item, scope)]++;
+                batch.ready += Number(quickReady(batch, item));
+                if (Math.floor(item.index / PAGE_SIZE) === batch.page) batch.rows.push(item);
             }
-            batch.current = '';
-            if (!task.cancelled && !result.next) batch.done = true;
+            batch.count += items.length;
+            if (selected) batch.target -= selected.length - rows.length;
+            batch.offset = selected ? offset + selected.length : rows.at(-1).after;
+            batch.done = batch.count >= batch.target;
             refresh();
             await yieldToHost();
         }
-        if (task.cancelled) state.notice = '已停止。可以复核已找到的候选，或继续查找。';
+        if (job.cancelled) state.notice = '查找已暂停。可以复核已有候选，或继续查找。';
     }
 
     function runBatch(previous) {
-        launch('正在查找在线候选', async task => {
+        const batch = state.batch;
+        launch('batch', '正在查找在线候选', async job => {
             await previous;
-            try { await findBatch(state.batch, task); }
-            finally { state.batch.current = ''; }
-        }, { type: 'batch' });
+            try { await findBatch(batch, job); }
+            finally { batch.current = []; }
+        });
     }
 
     register('batch-start', ({ data }) => {
         const scope = state.filter;
-        if (scope === 'inaccessible') return;
-        const selection = data === 'all' ? null : Array.from(state.picks)
-            .filter(([, scopes]) => scopes.includes(scope)).map(([id]) => id).sort(compareIds);
-        if (selection && !selection.length) return;
+        const selection = data === 'all' ? null : [...state.picks.values()]
+            .filter(row => lookupKinds(row.track, scope).length).sort((a, b) => a.position - b.position);
+        const target = selection?.length ?? state.scan?.scopes[scope].eligible;
+        if (!target) return;
         const previous = takeBatch();
-        state.batch = { scope, selection, selectionOffset: 0, after: null, store: null, done: false,
-            count: 0, matched: 0, unmatched: 0, resolved: 0, current: '', page: 0, rows: [] };
+        state.batch = { scope, selection, offset: 0, store: null, done: false, target,
+            count: 0, matched: 0, unmatched: 0, queued: 0, resolved: 0, ready: 0, quickRun: null, current: [], page: 0, rows: [] };
         state.screen = 'batch';
         runBatch(previous);
     });
-    register('batch-resume', () => runBatch());
-    register('batch-page', async ({ data }) => {
+    register('batch-resume', () => { if (!state.batch.done) runBatch(); }, 'batch');
+    register('batch-page', ({ data }) => {
         const batch = state.batch;
-        if (!batch?.store || !Number.isInteger(data) || data < 0 || data * PAGE_SIZE >= batch.count) return;
         const start = data * PAGE_SIZE;
-        try {
+        if (!batch.store || !Number.isInteger(data) || data < 0 || start >= batch.count) return;
+        launch('page', '正在加载匹配结果', async job => {
             const rows = await batch.store.range(start, Math.min(PAGE_SIZE, batch.count - start));
-            batch.rows = rows;
-            batch.page = data;
-            state.notice = '';
-        } catch (error) {
-            state.notice = String(error?.message ?? error);
-        }
-    });
+            if (!job.cancelled) Object.assign(batch, { rows, page: data });
+        });
+    }, 'batch');
     register('batch-open', () => {
         if (state.batch) {
             state.screen = 'batch';
@@ -272,37 +250,61 @@ export function activate({ library, lyrics, artwork, network, pages }) {
     register('inventory-open', () => {
         state.screen = 'inventory';
         state.notice = '';
-    });
-    register('review', ({ data }) => {
-        const item = state.batch?.rows.find(item => item.track.id === data);
-        const track = (state.screen === 'batch' ? item?.track : state.tracks.find(track => track.id === data));
-        if (!track) return;
+    }, 'batch');
+    register('review', ({ data }) => openDetail(data, 'inventory'));
+    register('batch-review', ({ data }) => openDetail(data, 'batch'), 'batch');
+    register('review-next', ({ data }) => openDetail(data, state.detail.returnTo), 'detail');
+
+    function openDetail(id, from) {
+        const item = from === 'batch' ? state.batch.rows.find(item => item.track.id === id) : null;
+        const row = item ?? (from === 'inventory' ? state.rows.find(row => row.track.id === id) : null);
+        if (!row || Object.keys(state.detail?.draft ?? {}).length) return;
+        const { track, position } = row;
         const kinds = fillKinds(track);
         if (!kinds.length) return;
+        const scope = from === 'batch' ? state.batch.scope : state.filter;
         const results = item ? structuredClone(item.results) : emptyResults();
-        const scope = state.screen === 'batch' ? state.batch.scope : state.filter;
-        const preferred = kinds.includes(scope) ? scope : kinds[0];
-        const kind = (candidatesFor(track, preferred, results[preferred]).length ? preferred
-            : kinds.find(kind => candidatesFor(track, kind, results[kind]).length)) ?? preferred;
-        state.detail = { track, kind, query: item?.query ?? defaultQuery(track),
-            results, preview: null, editQuery: false, returnTo: state.screen, searched: new Set(item?.searched), item };
+        const preferred = lookupKinds(track, scope)[0] ?? kinds[0];
+        const kind = candidatesFor(track, preferred, results[preferred], scope).length ? preferred
+            : kinds.find(kind => candidatesFor(track, kind, results[kind], scope).length) ?? preferred;
+        const sourceRows = from === 'batch' ? state.batch.rows : state.rows;
+        const following = sourceRows.slice(sourceRows.indexOf(row) + 1)
+            .find(next => lookupKinds(next.track, scope).length);
+        state.detail = { track, position, kind, scope, query: item?.query ?? defaultQuery(track), results,
+            preview: null, draft: {}, embeddedLyrics, editQuery: false, returnTo: from, nextId: following?.track.id,
+            searched: new Set(item?.searched), item };
         state.screen = 'detail';
         state.notice = '';
-    });
+    }
+
     register('detail-back', () => {
-        state.screen = state.detail.returnTo;
-        state.detail = null;
-        state.notice = '';
-    });
-    register('kind', ({ data }) => {
-        const detail = state.detail;
-        if (fillKinds(detail.track).includes(data)) {
-            detail.kind = data;
-            detail.preview = null;
+        const { returnTo, draft } = state.detail;
+        if (Object.keys(draft).length) return;
+        if (returnTo === 'inventory') {
+            launch('page', '正在更新曲库扫描结果', async job => {
+                let anchors = state.anchors;
+                await readInventory(state.filter, anchors, job);
+                while (!job.cancelled && !state.rows.length && anchors.length > 1) {
+                    anchors = anchors.slice(0, -1);
+                    await readInventory(state.filter, anchors, job);
+                }
+                if (!job.cancelled) {
+                    state.screen = returnTo;
+                    state.detail = null;
+                }
+            });
+        } else {
+            state.screen = returnTo;
+            state.detail = null;
             state.notice = '';
         }
-    });
-    register('edit-query', () => { state.detail.editQuery = !state.detail.editQuery; });
+    }, 'detail');
+    register('kind', ({ data }) => {
+        const detail = state.detail;
+        if (fillKinds(detail.track).includes(data)) Object.assign(detail, { kind: data, preview: null });
+        state.notice = '';
+    }, 'detail');
+    register('edit-query', () => { state.detail.editQuery = !state.detail.editQuery; }, 'detail');
 
     register('search', ({ fields }) => {
         const detail = state.detail;
@@ -314,118 +316,233 @@ export function activate({ library, lyrics, artwork, network, pages }) {
             detail.editQuery = true;
             return;
         }
-        if (query.title !== detail.query.title || query.artist !== detail.query.artist) {
-            Object.assign(detail.results, emptyResults());
-            detail.searched.clear();
-
-        }
-        detail.query = query;
-        detail.editQuery = false;
-        detail.preview = null;
-        const kind = detail.kind;
-        launch(`正在查找${LABELS[kind]}`, async task => {
-            detail.searched.add(kind);
-            const before = detail.item && batchDisposition(detail.item, state.batch.scope);
-            await lookup(detail.track, query, [kind], detail.results, task, refresh);
-            if (!task.cancelled) await saveBatchItem(detail, before);
+        const { kind, scope } = detail;
+        launch('search', `正在查找${LABELS[kind]}`, async job => {
+            const changed = query.title !== detail.query.title || query.artist !== detail.query.artist;
+            const previous = { query: detail.query, results: detail.results, searched: detail.searched };
+            const results = changed ? emptyResults() : { ...detail.results };
+            const searched = changed ? new Set() : new Set(detail.searched);
+            searched.add(kind);
+            Object.assign(detail, { query, results, searched, preview: null, editQuery: false });
+            await lookup(detail.track, query, [kind], results, job, refresh, scope);
+            if (job.cancelled) Object.assign(detail, previous);
+            else await saveBatchItem(detail);
         });
-    });
+    }, 'detail');
 
     register('candidate', ({ data }) => {
         const detail = state.detail;
-        const { track, kind, results } = detail;
-        const candidate = candidatesFor(track, kind, results[kind])[data];
+        const { track, kind, results, scope } = detail;
+        const candidate = candidatesFor(track, kind, results[kind], scope)[data];
         if (!candidate) return;
         detail.preview = null;
-        launch('正在读取候选', async task => {
+        launch('preview', '正在读取候选', async job => {
             let value;
             if (kind === 'cover') {
                 value = await artwork.previewUrl(candidate.cover);
-                if (!value) throw new Error('这张封面无法预览，可以换一个候选。');
+                if (!value?.dataUrl) throw new Error('这张封面无法预览，可以换一个候选。');
             } else if (kind === 'lyrics') {
                 value = await readLyrics(candidate);
                 if (!value.instrumental && !value.syncedLyrics && !value.plainLyrics && !value.karaokeLyrics) {
                     throw new Error('这个来源未返回可用歌词。');
                 }
-            } else value = fieldsFor(track, candidate);
-            if (!task.cancelled) detail.preview = { candidate, value };
+            } else value = fieldsFor(track, candidate, scope);
+            if (!job.cancelled) detail.preview = { candidate, value, selected: kind === 'tags' ? new Set(value.map(([field]) => field)) : null };
         });
-    });
-    register('close-preview', () => { state.detail.preview = null; });
+    }, 'detail');
+    register('preview-field', ({ data }) => {
+        const preview = state.detail.preview;
+        if (!preview?.selected || !preview.value.some(([field]) => field === data)) return;
+        if (!preview.selected.delete(data)) preview.selected.add(data);
+    }, 'detail');
+    register('close-preview', () => { state.detail.preview = null; }, 'detail');
 
-    async function saveBatchItem(detail, previous) {
+    function quickReady(batch, item) {
+        return (!item.quickResult || item.quickResult.status === 'failed')
+            && Object.keys(quickPlan(item, item.track, batch.scope, embeddedLyrics)).length > 0;
+    }
+
+    async function updateBatchItem(batch, previous, item) {
+        await batch.store.put(item.index, [item]);
+        batch[batchDisposition(previous, batch.scope)]--;
+        batch[batchDisposition(item, batch.scope)]++;
+        batch.ready += Number(quickReady(batch, item)) - Number(quickReady(batch, previous));
+        if (Math.floor(item.index / PAGE_SIZE) === batch.page) batch.rows[item.index % PAGE_SIZE] = item;
+    }
+
+    async function saveBatchItem(detail) {
         if (!detail.item) return;
-        const batch = state.batch;
         const item = { ...detail.item, track: detail.track, query: detail.query, results: detail.results,
-            searched: [...detail.searched] };
-        await batch.store.put(item.index, item);
-        const disposition = batchDisposition(item, batch.scope);
-        batch[previous]--;
-        batch[disposition]++;
-        batch.rows[item.index % PAGE_SIZE] = item;
+            searched: [...detail.searched], quickResult: null };
+        await updateBatchItem(state.batch, detail.item, item);
         detail.item = item;
     }
 
-    function recordWrite(track, changes) {
-        const oldKinds = reportKinds(track);
-        const oldScopes = trackScopes(track);
-        const pageTrack = state.tracks.find(other => other.id === track.id);
-        Object.assign(track, changes);
-        if (pageTrack) Object.assign(pageTrack, changes);
-        const scopes = trackScopes(track);
-        if (state.summary) {
-            const current = reportKinds(track);
-            for (const key of oldKinds.filter(kind => !current.includes(kind))) {
-                state.summary[key] = Math.max(0, state.summary[key] - 1);
-            }
-            if (oldKinds.length && !current.length) state.summary.all = Math.max(0, state.summary.all - 1);
-            for (const key of oldScopes.filter(scope => !scopes.includes(scope))) {
-                state.summary.eligible[key] = Math.max(0, state.summary.eligible[key] - 1);
-            }
-        }
-        if (state.picks.has(track.id)) updatePick(track.id, scopes);
+    async function updateScanTrack(position, previous, track) {
+        await state.scan.update(position, previous, track);
+        const row = state.rows.find(row => row.position === position);
+        if (row) row.track = track;
+        if (state.picks.has(track.id)) setPick({ position, track }, true);
     }
+
+    async function recordWrite(detail, changes) {
+        const previous = detail.track;
+        const track = { ...previous, ...changes };
+        await updateScanTrack(detail.position, previous, track);
+        detail.track = track;
+        await saveBatchItem(detail);
+    }
+
+    function fileChanges(track, wrote) {
+        const tags = wrote.fields.filter(field => field !== 'Lyrics');
+        const lyrics = wrote.fields.includes('Lyrics');
+        return wrote.queued ? {
+            pendingCover: track.pendingCover || wrote.cover,
+            pendingLyrics: track.pendingLyrics || lyrics,
+            pendingTags: [...(track.pendingTags ?? []), ...tags],
+        } : {
+            missingCover: track.missingCover && !wrote.cover,
+            missingLyrics: track.missingLyrics && !lyrics,
+            missingTags: track.missingTags.filter(tag => !tags.includes(tag)),
+        };
+    }
+
+    async function writeQuickItem(batch, item, job) {
+        const [track] = await state.scan.store.range(item.position, 1);
+        const plan = quickPlan(item, track, batch.scope, embeddedLyrics);
+        let message = '';
+        let wrote;
+        try {
+            if (plan.lyrics) {
+                const candidates = plan.lyrics;
+                delete plan.lyrics;
+                for (const candidate of candidates.slice(0, 3)) {
+                    if (job.cancelled) return null;
+                    try {
+                        const value = await readLyrics(candidate);
+                        if (value.instrumental || !(value.syncedLyrics || value.plainLyrics || value.karaokeLyrics)) {
+                            message = '歌词候选没有可写入的文本';
+                            continue;
+                        }
+                        plan.lyrics = value;
+                        message = '';
+                        break;
+                    } catch (error) {
+                        message = '歌词读取失败 · ' + String(error?.message ?? error);
+                    }
+                }
+            }
+            if (job.cancelled) return null;
+            if (Object.keys(plan).length) wrote = await library.enrichment.fillTags(track.id, plan);
+        } catch (error) {
+            message = String(error?.message ?? error);
+        }
+        const changed = wrote && (wrote.cover || wrote.fields.length);
+        const current = changed ? { ...track, ...fileChanges(track, wrote) } : track;
+        if (changed) await updateScanTrack(item.position, track, current);
+        if (wrote?.originalSyncError) message = [message, wrote.originalSyncError].filter(Boolean).join(' · ');
+        const status = changed ? (wrote.queued ? 'queued' : 'written') : message ? 'failed' : 'skipped';
+        await updateBatchItem(batch, item, { ...item, track: current, quickResult: { status, message: message.slice(0, 200) } });
+        return status;
+    }
+
+    register('quick-write', () => {
+        const batch = state.batch;
+        if (!batch.done || !batch.ready) return;
+        if (!batch.quickRun || batch.quickRun.finished) {
+            batch.quickRun = { offset: 0, total: batch.ready, written: 0, queued: 0, failed: 0, skipped: 0, finished: false };
+        }
+        const run = batch.quickRun;
+        launch('quick-write', '正在一键写入', async job => {
+            let lastRefresh = 0;
+            while (!job.cancelled && run.offset < batch.count) {
+                const items = await batch.store.range(run.offset, Math.min(PAGE_SIZE, batch.count - run.offset));
+                for (const item of items) {
+                    if (job.cancelled) break;
+                    if (quickReady(batch, item)) {
+                        state.batch.current = [item.track.title || '未命名曲目'];
+                        const status = await writeQuickItem(batch, item, job);
+                        if (status === null) break;
+                        run[status]++;
+                        if (Date.now() - lastRefresh >= 250) {
+                            refresh();
+                            lastRefresh = Date.now();
+                        }
+                    }
+                    run.offset++;
+                }
+                await yieldToHost();
+            }
+            batch.current = [];
+            run.finished = run.offset >= batch.count;
+            state.notice = run.finished ? '一键写入处理完成。可逐首复核剩余缺项。' : '已暂停。当前文件的写入结果已保留。';
+        });
+    }, 'batch');
+
+    register('stage', () => {
+        const detail = state.detail;
+        const { track, kind, preview } = detail;
+        if (!preview || (kind === 'tags' && !preview.selected.size)) return;
+        const value = kind === 'tags' ? preview.value.filter(([field]) => preview.selected.has(field))
+            : kind === 'cover' ? preview.candidate.cover : preview.value;
+        detail.draft[kind] = { value, source: preview.candidate.source,
+            file: kind !== 'lyrics' || (embeddedLyrics && track.fileTagsWritable && !value.instrumental) };
+        detail.preview = null;
+        state.notice = '';
+    }, 'detail');
+    register('discard-stage', ({ data }) => {
+        delete state.detail.draft[data];
+        state.notice = '';
+    }, 'detail');
 
     register('apply', () => {
         const detail = state.detail;
-        const { track, kind, preview } = detail;
-        if (!preview) return;
-        launch('正在保存这首曲目', async () => {
-            const before = detail.item && batchDisposition(detail.item, state.batch.scope);
-            let changed = false;
-            if (kind === 'lyrics') {
-                await lyrics.fillMissing(track.id, preview.value);
-                recordWrite(track, { missingLyrics: false });
-                changed = true;
-                state.notice = preview.value.instrumental ? '已标记为纯音乐。' : '歌词已保存到曲库。';
-            } else {
-                const change = kind === 'cover' ? { coverUrl: preview.candidate.cover } : { tags: preview.value };
+        const { track, kind, draft } = detail;
+        if (!Object.keys(draft).length) return;
+        launch('apply', '正在保存所选内容', async () => {
+            const change = {};
+            if (draft.tags) change.tags = draft.tags.value;
+            if (draft.cover) change.coverUrl = draft.cover.value;
+            if (draft.lyrics?.file) change.lyrics = draft.lyrics.value;
+            const notices = [];
+            if (Object.keys(change).length) {
                 const wrote = await library.enrichment.fillTags(track.id, change);
-                if (wrote.queued) state.notice = '已加入标签写入队列，文件空闲后会写入。';
-                else {
-                    recordWrite(track, { missingCover: track.missingCover && !wrote.cover,
-                        missingTags: track.missingTags.filter(tag => !wrote.fields.includes(tag)) });
-                    changed = wrote.cover || wrote.fields.length > 0;
-                    state.notice = changed ? '已写入音频文件。' : '这些项目已有内容。重新检查可更新列表。';
-                    if (wrote.originalSyncError) state.notice += ' ' + wrote.originalSyncError;
-                }
+                delete draft.tags;
+                delete draft.cover;
+                if (draft.lyrics?.file) delete draft.lyrics;
+                if (wrote.cover || wrote.fields.length) {
+                    await recordWrite(detail, fileChanges(track, wrote));
+                    notices.push(wrote.queued ? '已加入文件写入队列。文件空闲后会写入，可重新扫描确认。'
+                        : '已写入并核验音频文件。');
+                } else notices.push('文件没有新增写入。重新扫描可核对最新缺项。');
+                if (wrote.originalSyncError) notices.push(wrote.originalSyncError);
+                state.notice = notices.join(' ');
             }
-            detail.preview = null;
-            if (changed) await saveBatchItem(detail, before);
-            const kinds = fillKinds(track);
+            if (draft.lyrics) {
+                const { value } = draft.lyrics;
+                try { await lyrics.fillMissing(track.id, value); }
+                catch (error) {
+                    throw new Error([...notices, String(error?.message ?? error)].join(' '));
+                }
+                delete draft.lyrics;
+                await recordWrite(detail, { missingLyrics: false });
+                notices.push(value.instrumental ? '已在曲库标记为纯音乐。' : '歌词已保存到曲库。');
+            }
+            state.notice = notices.join(' ');
+            const kinds = fillKinds(detail.track);
             if (kinds.length && !kinds.includes(kind)) detail.kind = kinds.find(type =>
-                candidatesFor(track, type, detail.results[type]).length) ?? kinds[0];
-        }, { cancellable: false });
-    });
+                candidatesFor(detail.track, type, detail.results[type], detail.scope).length) ?? kinds[0];
+        }, false);
+    }, 'detail');
 
-    pages.register(PAGE, { title: '曲库补全' }, render);
+    pages.register(PAGE, { title: TITLE }, render);
     stop = async () => {
         stopped = true;
         if (state.job) {
-            state.job.cancelled = true;
+            if (state.job.cancellable) state.job.cancelled = true;
             await state.job.finished;
         }
-        await takeBatch();
+        await Promise.all([takeBatch(), state.scan?.close()]);
     };
 }
 

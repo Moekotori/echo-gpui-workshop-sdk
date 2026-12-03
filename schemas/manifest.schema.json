@@ -43,7 +43,7 @@
         "lyricsViewPermissions": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["clipboard:write", "window:fullscreen", "audio:dsp-ui", "lyrics:import", "ui:system-fonts", "audio:canvas", "audio:stereo-telemetry", "lyrics:match"] }
+          "items": { "enum": ["clipboard:write", "window:fullscreen", "audio:dsp-ui", "lyrics:import", "ui:system-fonts", "audio:canvas", "audio:stereo-telemetry", "lyrics:match", "audio:analysis-input"] }
         },
         "lyricsViewFonts": {
           "type": "array",

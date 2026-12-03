@@ -1,6 +1,9 @@
-const agent = 'ECHO-Library-Enrichment/1.2 (https://github.com/Moekotori/echo-gpui)';
+import { scoreCandidate } from './matching.mjs';
+
+const agent = 'ECHO-Metadata-Enrichment/1.6 (https://github.com/Moekotori/echo-gpui)';
 const netease = 'https://music.163.com/';
 const qq = 'https://y.qq.com/';
+const tagFields = new Set(['Title', 'Artist', 'Album', 'AlbumArtist', 'Genre', 'Year', 'Track', 'Disc']);
 const titles = ['网易云音乐', 'QQ 音乐', 'MusicBrainz', 'Apple iTunes', 'LRCLIB'];
 
 const url = (path, params) => path + '?' + new URLSearchParams(params);
@@ -30,20 +33,6 @@ function decodeLyric(value) {
         if (code && Number(code) <= 0x10ffff) return String.fromCodePoint(Number(code));
         return ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" })[entity] ?? entity;
     });
-}
-
-function score(local, candidate) {
-    const exactTitle = name(local.title) === name(candidate.title);
-    const localArtist = name(local.artist);
-    const exactArtist = localArtist && (name(candidate.artist) === localArtist
-        || candidate.artists?.some(value => name(value) === localArtist));
-    const exactAlbum = name(local.album) && name(candidate.album) === name(local.album);
-    const delta = local.duration > 0 && candidate.duration > 0 ? Math.abs(local.duration - candidate.duration) : null;
-    if (!candidate.title || !candidate.artist || (!exactTitle && !exactArtist)) return null;
-    return { ...candidate, delta, score: 20 * exactTitle + 20 * Number(!!exactArtist)
-        + 10 * Number(!!exactAlbum) + (delta === null ? 0 : delta < 3 ? 12 : delta < 8 ? 4 : -16),
-        albumDiffers: !!(local.album && candidate.album && !exactAlbum),
-        close: !!(exactTitle && exactArtist && delta !== null && delta < 3) };
 }
 
 function asCandidate(source, identity, tags, assets = {}) {
@@ -102,7 +91,7 @@ export function createProviders(network) {
         },
     };
 
-    let lastMusicBrainzRequest = 0;
+    let nextMusicBrainzRequest = 0;
     const sources = [
         async query => {
             const payload = await request(url(netease + 'api/cloudsearch/pc', {
@@ -144,9 +133,10 @@ export function createProviders(network) {
             });
         },
         async query => {
-            const wait = 1100 - (Date.now() - lastMusicBrainzRequest);
-            if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-            lastMusicBrainzRequest = Date.now();
+            const now = Date.now();
+            const slot = Math.max(now, nextMusicBrainzRequest);
+            nextMusicBrainzRequest = slot + 1100;
+            if (slot > now) await new Promise(resolve => setTimeout(resolve, slot - now));
             const quote = value => '"' + value.replace(/["\\]/g, '\\$&') + '"';
             const clauses = [`recording:${quote(query.title)}`];
             if (query.artist) clauses.push(`artist:${quote(query.artist)}`);
@@ -199,7 +189,7 @@ export function createProviders(network) {
     ];
     const providers = sources.map((search, index) => {
         let retryAt = 0;
-        async function lookup(track, query, kinds) {
+        async function lookup(track, query, kinds, scope) {
             if (Date.now() < retryAt) throw new Error('来源限流，稍后恢复');
             let rows;
             try {
@@ -208,23 +198,25 @@ export function createProviders(network) {
                 if (error.status === 429) retryAt = Date.now() + 30_000;
                 throw error;
             }
-            const ranked = rows.map(row => score({ ...track, ...query }, row)).filter(Boolean)
-                .sort((a, b) => b.score - a.score);
+            const local = { ...track, ...query };
             const provides = {
                 cover: row => row.cover,
                 lyrics: row => row.lyricSource,
-                tags: row => track.missingTags.some(key => entries(tag(row, key)).length),
+                tags: row => track.missingTags.some(key =>
+                    (!tagFields.has(scope) || key === scope) && entries(tag(row, key)).length),
             };
             return Object.fromEntries(kinds.map(kind => {
                 const seen = new Set();
-                const matches = ranked.filter(row => {
-                    if (!provides[kind](row)) return false;
+                const matches = [];
+                for (const [position, row] of rows.entries()) {
+                    if (!row.title || !provides[kind](row)) continue;
                     const key = kind === 'cover' ? row.cover : row.identity;
-                    if (seen.has(key)) return false;
+                    if (seen.has(key)) continue;
                     seen.add(key);
-                    return true;
-                });
-                return [kind, matches.slice(0, 3)];
+                    matches.push(scoreCandidate(local, { ...row, sourceOrder: index, resultOrder: position }));
+                    if (matches.length === 3) break;
+                }
+                return [kind, matches];
             }));
         }
         return { title: titles[index], kinds: capabilities[index], lookup };

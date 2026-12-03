@@ -1,4 +1,4 @@
-import type { AudioSignalPath, Json, SourceCollectionPlayback, StreamTrack, TrackVersions, VersionTrack, WorkshopArtwork, WorkshopPage } from '../starter/echo-workshop';
+import type { AudioSignalPath, Json, SourceCollectionPlayback, StreamTrack, TrackVersions, VersionTrack, WorkshopArtwork, WorkshopContext, WorkshopPage } from '../starter/echo-workshop';
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -53,6 +53,8 @@ export interface OriginalTrustedContext {
     pluginName: string;
     contentRoot: string;
     revision: string;
+    /** Public commands on the current GPUI host. Available during trusted activation. */
+    commands?: Pick<WorkshopContext['commands'], 'register' | 'list' | 'invoke'>;
     hostInvoke<K extends keyof TrustedMethods>(method: K, ...args: TrustedMethods[K][0] extends void ? [] : [TrustedMethods[K][0]]): Promise<TrustedMethods[K][1]>;
 }
 
@@ -82,6 +84,66 @@ export interface OriginalTrackContext {
     artist?: string;
     album?: string | null;
     durationSeconds: number;
+}
+
+export interface OriginalHistoryQuery {
+    from?: string;
+    to?: string;
+    search?: string;
+    completedOnly?: boolean;
+}
+
+export interface OriginalHistoryRow {
+    title: string;
+    artist: string;
+    album: string;
+    startedAt: string;
+    endedAt: string | null;
+    playedSeconds: number;
+    durationSeconds: number;
+    completed: boolean;
+}
+
+interface OriginalHistoryCounts {
+    playCount: number;
+    completedCount: number;
+    playedSeconds: number;
+}
+
+export interface OriginalQueueIdentity {
+    sessionId: string;
+    revision: number;
+    currentQueueId: string | null;
+}
+
+interface OriginalQueueItem {
+    queueId: string;
+    track: OriginalTrackContext & { mediaType?: 'local' | null };
+}
+
+interface OriginalQueueCommit {
+    committed: boolean;
+    reason?: 'stale' | 'repeat-one' | 'next-up-exists';
+    items: OriginalQueueItem[];
+}
+
+interface OriginalFileStorage {
+    get(key: string): Promise<Json | null>;
+    set(key: string, value: Json): Promise<void>;
+    remove(key: string): Promise<void>;
+    records: {
+        get(bucket: string, key: string): Promise<{ value: Json; revision: number } | null>;
+        list(bucket: string, query: { limit: number; before?: number }): Promise<{
+            items: { key: string; summary: Json; revision: number }[]; nextCursor: number | null;
+        }>;
+        set(bucket: string, key: string, value: Json, summary: Json, limits: { maxEntries: number; maxBytes: number }, expectedRevision?: number | null): Promise<{ revision: number }>;
+        remove(bucket: string, key: string, expectedRevision?: number | null): Promise<void>;
+    };
+    cache: {
+        get(bucket: string, key: string): Promise<Json | null>;
+        set(bucket: string, key: string, value: Json, limits: { maxEntries: number; maxBytes: number; expiresAt: number; ifAbsent?: boolean }): Promise<void>;
+        remove(bucket: string, key: string): Promise<void>;
+    };
 }
 
 export interface OriginalSourceTrack {
@@ -127,6 +189,7 @@ export interface OriginalEcho {
     sources: {
         registerProvider(id: string, descriptor: { title: string }, handlers: OriginalSourceHandlers): void;
         playCollection(providerId: string, collectionId: string, options?: { startTrackId?: string }): Promise<SourceCollectionPlayback>;
+        queueCollectionTrack(providerId: string, collectionId: string, trackId: string, mode: 'playNext' | 'append'): Promise<SourceCollectionPlayback>;
         cancelCollection(): Promise<SourceCollectionPlayback>;
         collectionStatus(): Promise<SourceCollectionPlayback>;
     };
@@ -144,6 +207,26 @@ export interface OriginalEcho {
         get(key: string): Promise<Json | undefined>;
         set(key: string, value: Json): Promise<void>;
         remove(key: string): Promise<void>;
+        files: OriginalFileStorage;
+        records: OriginalFileStorage['records'];
+        cache: OriginalFileStorage['cache'];
+    };
+    agents: {
+        register(id: string, descriptor: { title: string }, handler: (input: Json, context: { signal?: AbortSignal }) => Awaitable<Json | void>): void;
+        run(id: string, input: Json, options?: { signal?: AbortSignal }): Promise<Json | void>;
+    };
+    metadata: {
+        registerProvider(id: string, descriptor: { title: string }, lookup: (request: { entity: 'artist' | 'album'; name: string; artist?: string; year?: number; force?: boolean }, context: { signal: AbortSignal }) => Awaitable<Json>): void;
+        lookup(id: string, request: { entity: 'artist' | 'album'; name: string; artist?: string; year?: number; force?: boolean }, options?: { signal?: AbortSignal }): Promise<Json>;
+    };
+    home: {
+        getHistory(query?: OriginalHistoryQuery & { page?: number; pageSize?: number }): Promise<{ page: number; pageSize: number; total: number; items: OriginalHistoryRow[] }>;
+        getStats(query?: OriginalHistoryQuery): Promise<{
+            generatedAt: string;
+            totals: OriginalHistoryCounts & { uniqueTracks: number; uniqueArtists: number };
+            topTracks: (OriginalHistoryCounts & { title: string; artist: string; album: string; lastPlayedAt: string })[];
+            topArtists: (OriginalHistoryCounts & { artist: string })[];
+        }>;
     };
     network: {
         get(url: string): Promise<OriginalNetworkResponse>;
@@ -155,11 +238,13 @@ export interface OriginalEcho {
             body?: string;
         }): Promise<OriginalNetworkResponse>;
         cancel(requestId: string): Promise<void>;
+        request(options: { url: string; approveHost: true }): Promise<null>;
     };
     ui: {
         /** Request a refresh of an active declared native panel. */
         invalidatePage(id: string): void;
         openPanel(id: string): Promise<void>;
+        openSourceLink(url: string): Promise<void>;
         notify(message: string): Promise<void>;
         onDispose(listener: () => Awaitable<void>): () => void;
     };
@@ -181,13 +266,23 @@ export interface OriginalEcho {
             onSignalPathChanged(listener: (path: AudioSignalPath) => Awaitable<void>): () => void;
         };
     };
-    queue: { playTrack(trackId: string): Promise<unknown> };
+    queue: {
+        playTrack(trackId: string, queueTrackIds?: string[]): Promise<unknown>;
+        recommendationContext(): Promise<OriginalQueueIdentity & {
+            currentTrack: OriginalQueueItem['track'] | null;
+            upcoming: (OriginalQueueItem & { queuedNext: boolean })[];
+            repeatMode: OriginalPlaybackStatus['repeatMode'];
+            shuffleEnabled: boolean;
+        }>;
+        prepareNext(input: { identity: OriginalQueueIdentity; trackIds: string[] }): Promise<OriginalQueueCommit>;
+        cancelPrepared(input: { identity: OriginalQueueIdentity; queueIds: string[] }): Promise<OriginalQueueCommit>;
+    };
     events: {
         on(event: 'playback:status', listener: (status: OriginalPlaybackStatus) => void): () => void;
         on(event: 'audio:signal-path:changed', listener: (path: AudioSignalPath) => Awaitable<void>): () => void;
     };
     files: {
-        export(input: { suggestedName: string; mimeType: 'image/png'; dataBase64: string }): Promise<{ saved: boolean }>;
+        export(input: { suggestedName: string; mimeType: 'image/png' | 'application/json'; dataBase64: string }): Promise<{ saved: boolean }>;
     };
     presence: {
         steam: {

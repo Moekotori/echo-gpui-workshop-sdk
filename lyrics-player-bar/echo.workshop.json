@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Moekotori/echo-gpui-workshop-sdk/main/schemas/manifest.schema.json",
+  "type": "echo-workshop-item",
+  "schemaVersion": 1,
+  "id": "community.lyrics-player-bar-example",
+  "title": "Lyrics Player Bar",
+  "version": "1.0.2",
+  "content": { "kind": "plugin-package" },
+  "gpui": {
+    "protocol": 1,
+    "entry": "plugin.mjs",
+    "requires": {
+      "features": [
+        "playerBar.lyricsLayout",
+        "playerBar.lyricsLayout.multipleSpacers",
+        "playerBar.lyricsLayout.groups",
+        "playerBar.lyricsLayout.time",
+        "playerBar.lyricsLayout.expandableVolume",
+        "playerBar.lyricsLayout.coverPalette"
+      ]
+    }
+  }
+}

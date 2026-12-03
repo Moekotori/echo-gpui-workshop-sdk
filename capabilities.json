@@ -5,20 +5,38 @@
     "pages.layout",
     "pages.window",
     "pages.lyricsView",
+    "pages.lyricsFullBleed",
+    "pages.lyricsStyles",
     "pages.lyricsTargets",
     "pages.canvas",
     "pages.lyricsStage",
+    "pages.lyricsFrames",
+    "pages.lyricsFrameBackdrop",
+    "pages.rangeRail",
+    "pages.rangeKeyboardStep",
+    "pages.keyedTransition",
+    "pages.liveSpectrum",
     "pages.wgsl",
     "pages.vst3Inventory",
     "sources.catalog",
+    "sources.detail",
+    "sources.albumShelf",
+    "sources.trackLike",
     "sources.collectionPlayback",
     "commands.core",
     "queue.references",
     "library.enrichment",
+    "library.enrichment.embeddedLyrics",
     "network.request",
     "artwork.artistProvider",
     "actions.native",
-    "playerBar.layout"
+    "playerBar.layout",
+    "playerBar.lyricsLayout",
+    "playerBar.lyricsLayout.multipleSpacers",
+    "playerBar.lyricsLayout.groups",
+    "playerBar.lyricsLayout.time",
+    "playerBar.lyricsLayout.expandableVolume",
+    "playerBar.lyricsLayout.coverPalette"
   ],
   "commands": [
     "host.describe",
@@ -124,6 +142,7 @@
     "audio.getSignalPath",
     "audio.canvas.start",
     "audio.canvas.registerCachedAsset",
+    "audio.canvas.analysisInput",
     "audio.canvas.status",
     "audio.canvas.release",
     "audio.visualization.open",
@@ -196,13 +215,15 @@
     "lyrics.changed",
     "playback.clock",
     "artwork.paletteChanged",
-    "playback.transportChanged"
+    "playback.transportChanged",
+    "artwork.currentChanged"
   ],
   "maxQueueItems": 1000,
   "queueCapacity": 10000,
   "original": {
     "apiVersion": 2,
     "acceptedPermissions": [
+      "agent:runtime",
       "audio:dsp-graph-write",
       "audio:dsp-read",
       "audio:dsp-write",
@@ -210,8 +231,10 @@
       "audio:output-write",
       "audio:spectrum",
       "background:run",
+      "covers:read",
       "fs:export",
       "fs:plugin",
+      "home:read",
       "library:control",
       "library:path",
       "library:personal-write",
@@ -282,8 +305,20 @@
       "audio:output:setOutput": [
         "audio:output-write"
       ],
+      "commands.invoke": [
+        "system:full"
+      ],
+      "commands.list": [
+        "system:full"
+      ],
       "files:export": [
         "fs:export"
+      ],
+      "home:getHistory": [
+        "home:read"
+      ],
+      "home:getStats": [
+        "home:read"
       ],
       "host:getCapabilities": [],
       "host:getFeatureAvailability": [],
@@ -528,6 +563,9 @@
       "presence:steam:setTemporaryStatus": [
         "presence:control"
       ],
+      "queue:cancelPrepared": [
+        "queue:control"
+      ],
       "queue:clear": [
         "queue:control"
       ],
@@ -563,6 +601,12 @@
       ],
       "queue:playTrack": [
         "queue:control"
+      ],
+      "queue:prepareNext": [
+        "queue:control"
+      ],
+      "queue:recommendationContext": [
+        "queue:read"
       ],
       "queue:removeItem": [
         "queue:control"
@@ -757,6 +801,10 @@
       "audio:output:listDevices",
       "audio:output:refreshDevices",
       "audio:output:setOutput",
+      "commands.invoke",
+      "commands.list",
+      "home:getHistory",
+      "home:getStats",
       "host:getCapabilities",
       "host:getFeatureAvailability",
       "library:addTracksToPlaylist",
@@ -829,6 +877,7 @@
       "presence:steam:clearTemporaryStatus",
       "presence:steam:getStatus",
       "presence:steam:setTemporaryStatus",
+      "queue:cancelPrepared",
       "queue:clear",
       "queue:enqueueTrack",
       "queue:get",
@@ -841,6 +890,8 @@
       "queue:playLiked",
       "queue:playPlaylist",
       "queue:playTrack",
+      "queue:prepareNext",
+      "queue:recommendationContext",
       "queue:removeItem",
       "queue:reorder",
       "sleep-timer:cancel",
