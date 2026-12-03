@@ -155,6 +155,24 @@ class RemoteClient:
                              body=payload, binary=True) as response:
             return _body(response)
 
+    def provider_events(self, contributions: dict):
+        """Register sources and commands until this event stream closes."""
+        return self._http.events(_GATEWAY + "providers", method="POST", query=self._query, body=contributions)
+
+    def provider_reply(self, session_id: str, request_id: int, value=_UNSET, *, error: str | None = None):
+        if (value is _UNSET) == (error is None):
+            raise ValueError("Supply exactly one provider result or error.")
+        reply = {"id": request_id, "error": error} if error is not None else {"id": request_id, "value": value}
+        return self._provider_send(session_id, reply)
+
+    def provider_release(self, session_id: str):
+        return self._provider_send(session_id, {"type": "release"})
+
+    def _provider_send(self, session_id: str, body: dict):
+        if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", session_id):
+            raise ValueError("Expected the provider session ID from the ready event.")
+        return self._http.json(f"{_GATEWAY}providers/{session_id}/reply", method="POST", query=self._query, body=body)
+
 
 def pair_echo_link(link: str, client_name: str, *, platform: str = "python",
                    timeout: float = 10, context: ssl.SSLContext | None = None):

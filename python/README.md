@@ -21,6 +21,8 @@ with closing(echo.events("playback")) as events:
 
 `echo.call("library.query", {"category": "Songs", "page": 1})` 可分页读曲库。`echo.call("playback.control", {"action": "pause"})` 需要控制或所有者权限。`echo.for_zone(2)` 选择第二播放区，受凭据授权范围约束。
 
+Python 服务也可通过 `provider_events`、`provider_reply` 和 `provider_release` [注册远程音源和命令](../remote/providers.md)。
+
 ## Echo Link 手机与电脑互联
 
 直接连接已启用 Echo Link 的 ECHO。配对链接来自用户的 ECHO，交换完成后将返回的凭据保存到自己的凭据存储。下次可以复用 `origin` 和 `accessToken`。

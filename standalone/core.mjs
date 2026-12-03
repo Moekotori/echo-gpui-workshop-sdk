@@ -167,9 +167,22 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
     }
     const sourcePage = ({ page = 1, pageSize = 24 } = {}) => ({ page, pageSize });
     const catalogItem = method => (id, source = 'Local') => invoke(method, { id, source });
+    function openProviderChannel(application = appId) {
+        if (closed) throw new Error('Core client closed.');
+        if (typeof application !== 'string' || !/^[a-zA-Z0-9._-]{1,80}$/.test(application)) {
+            throw new TypeError('Expected an application ID.');
+        }
+        const channel = transport(executable, [database, '--zone', String(zone), 'sdk', application, 'provide']);
+        function stop() {
+            if (watchers.delete(stop)) channel.stop();
+        }
+        watchers.add(stop);
+        return { ...channel, stop };
+    }
     return {
         zone,
         forZone: nextZone => createCoreClient({ database, appId, zone: nextZone, executable }),
+        openProviderChannel,
         invoke,
         watch: options => watchStream([...args, 'watch'], options),
         watchDiscovery: options => watchStream([
@@ -196,7 +209,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         },
         async provide(contributions) {
             if (closed) throw new Error('Core client closed.');
-            return provide(contributions, () => transport(executable, [...args, 'provide']), registrations);
+            return provide(contributions, openProviderChannel, registrations);
         },
         describe: () => invoke('host.describe'),
         sources: {

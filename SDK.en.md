@@ -10,6 +10,7 @@
 | Complete access to your own local Core workspace | [Owner access](standalone/owner.md) · [Wire reference](standalone/owner-reference.md) |
 | A phone remote, widget, home automation or LAN library client | [Echo Link SDK and HTTP reference](echo-link/README.md) · [Node client](echo-link/client.mjs) · [Types](echo-link/client.d.mts) |
 | Remotely automate a Core you run with separate credentials per application | [Remote SDK gateway](remote/README.md) · [Node client](remote/client.mjs) · [Python SDK](python/) · [OpenAPI](remote/openapi.json) |
+| Publish a remote music catalog, station or service command to ECHO | [Remote providers](remote/providers.md) · [OpenAPI](remote/openapi.json) |
 | Audio tools or native extensions | [Audio controls and native interfaces](native/README.md) |
 | Plugins for the original ECHO / Steam release | [Original ECHO SDK](https://github.com/Moekotori/echo-workshop-sdk) · [GPUI migration checks](README.en.md#check-an-original-echo-plugin-before-migrating) |
 

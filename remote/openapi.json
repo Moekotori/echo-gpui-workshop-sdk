@@ -49,6 +49,23 @@
         "responses": { "200": { "$ref": "#/components/responses/Stream" }, "default": { "$ref": "#/components/responses/Error" } }
       }
     },
+    "/providers": {
+      "post": {
+        "operationId": "registerProvider",
+        "description": "Requires an application provider grant or an owner grant without a zone restriction. Send the manifest once and keep the SSE connection open. The first event is ready and includes the sessionId and appId. Later events are call, cancel and released.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProviderManifest" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Stream" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/providers/{sessionId}/reply": {
+      "parameters": [{ "name": "sessionId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+      "post": {
+        "operationId": "replyToProviderCall",
+        "description": "Use the same application grant and the sessionId from the ready event. Reply to the current call, or request release and wait for the released event.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProviderMessage" } } } },
+        "responses": { "200": { "description": "Message sent to the Core", "content": { "application/json": { "schema": { "type": "object", "required": ["accepted"], "properties": { "accepted": { "const": true } } } } } }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
     "/owner": {
       "parameters": [{ "$ref": "#/components/parameters/Zone" }],
       "post": {
@@ -101,12 +118,13 @@
         "type": "object", "required": ["protocol", "access", "zone", "commands", "events"],
         "properties": {
           "protocol": { "const": 1 },
-          "access": { "type": "string", "enum": ["read", "control", "owner"] },
+          "access": { "type": "string", "enum": ["read", "control", "owner", "provider"] },
           "zone": { "type": "integer", "enum": [1, 2] },
           "appId": { "type": "string" },
           "expiresAt": { "type": ["string", "null"], "format": "date-time" },
           "commands": { "type": "array", "items": { "type": "string" } },
           "events": { "type": "array", "items": { "type": "string" } },
+          "provides": { "type": "array", "items": { "type": "string", "enum": ["sources", "commands"] } },
           "owner": { "type": "object" }
         }
       },
@@ -115,6 +133,27 @@
         "properties": { "target": { "type": "object" }, "boundary": { "type": "object" }, "playback": { "type": "object" } }
       },
       "Call": { "type": "object", "required": ["method"], "properties": { "method": { "type": "string", "minLength": 1 }, "input": {} } },
+      "ProviderManifest": {
+        "type": "object",
+        "properties": {
+          "sources": { "type": "array", "items": { "$ref": "#/components/schemas/ProviderDescriptor" } },
+          "commands": { "type": "array", "items": { "$ref": "#/components/schemas/ProviderDescriptor" } }
+        }
+      },
+      "ProviderDescriptor": {
+        "type": "object", "required": ["id", "title"], "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+          "title": { "type": "string", "minLength": 1 },
+          "browse": { "type": "boolean", "description": "A source with this flag handles browse callbacks in addition to search and resolve." }
+        }
+      },
+      "ProviderMessage": {
+        "oneOf": [
+          { "type": "object", "required": ["id", "value"], "additionalProperties": false, "properties": { "id": { "type": "integer", "minimum": 0 }, "value": {} } },
+          { "type": "object", "required": ["id", "error"], "additionalProperties": false, "properties": { "id": { "type": "integer", "minimum": 0 }, "error": { "type": "string" } } },
+          { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "release" } } }
+        ]
+      },
       "OwnerRequest": {
         "type": "object", "required": ["type"],
         "properties": { "type": { "type": "string", "enum": ["describe", "status", "workspace", "submit", "control", "history_export", "share_library", "shutdown"] } }

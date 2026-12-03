@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { createCoreClient } from '../standalone/core.mjs';
 import { permits } from './access.mjs';
 import { createGrantSource } from './grants.mjs';
+import { createProviderRegistry, providerGrant, ProviderError } from './providers.mjs';
 
 const prefix = '/echo-sdk/v1';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -19,6 +20,7 @@ const ownerLimit = 32 * 1024 * 1024 + 8192;
 const tagLimit = 34 * 1024 * 1024;
 const conflicts = new Set(['wrong_target', 'stale_state', 'command_id_conflict']);
 const openApi = JSON.parse(readFileSync(new URL('./openapi.json', import.meta.url), 'utf8'));
+const providerReplyPath = /^\/echo-sdk\/v1\/providers\/([a-f0-9-]{36})\/reply$/;
 
 const streams = new Map([
     ['playback', (core, options) => core.watch(options)],
@@ -69,30 +71,37 @@ async function readBody(request, limit) {
     return Buffer.concat(chunks);
 }
 
-async function sendEvents(response, subscribe) {
+async function sendEvents(response, subscribe, { waitForFirst = false } = {}) {
     const controller = new AbortController();
     const { signal } = controller;
     response.once('close', () => controller.abort());
-    response.writeHead(200, {
-        'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no',
-    });
-    response.flushHeaders();
-    const heartbeat = setInterval(() => {
-        if (!response.writableNeedDrain) response.write(': heartbeat\n\n');
-    }, 15000);
+    const events = subscribe({ signal })[Symbol.asyncIterator]();
+    let heartbeat;
     try {
-        for await (const value of subscribe({ signal })) {
-            if (signal.aborted) break;
-            if (!response.write(`data: ${JSON.stringify(value)}\n\n`)) await once(response, 'drain', { signal });
+        let event = waitForFirst ? await events.next() : undefined;
+        if (signal.aborted) return;
+        response.writeHead(200, {
+            'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no',
+        });
+        response.flushHeaders();
+        heartbeat = setInterval(() => {
+            if (!response.writableNeedDrain) response.write(': heartbeat\n\n');
+        }, 15000);
+        event ??= await events.next();
+        while (!event.done && !signal.aborted) {
+            if (!response.write(`data: ${JSON.stringify(event.value)}\n\n`)) await once(response, 'drain', { signal });
+            event = await events.next();
         }
-    } catch {
+    } catch (error) {
+        if (!response.headersSent) throw error;
         if (!signal.aborted && !response.destroyed && !response.writableNeedDrain) {
             response.write('data: {"error":{"code":"core_stream_failed"}}\n\n');
         }
     } finally {
         clearInterval(heartbeat);
         controller.abort();
-        if (!response.destroyed) response.end();
+        await events.return?.();
+        if (response.headersSent && !response.destroyed) response.end();
     }
 }
 
@@ -114,6 +123,7 @@ export function createGateway({ core, host = '127.0.0.1', tokens, grantDirectory
     let refreshTimer;
     let refreshing = false;
     const cores = new Map([[1, core]]);
+    const providers = createProviderRegistry(application => core.openProviderChannel(application));
     let activeCalls = 0;
     let activeStreams = 0;
     let activeJobs = 0;
@@ -161,6 +171,27 @@ export function createGateway({ core, host = '127.0.0.1', tokens, grantDirectory
             response.once('close', release);
             response.once('finish', release);
         }
+        const providerReply = providerReplyPath.exec(path);
+        if (request.method === 'POST' && (path === `${prefix}/providers` || providerReply)) {
+            if (!providerGrant(grant)) throw new HttpError(403, 'provider_access_required');
+            const body = await readJson(request, regularLimit);
+            if (response.destroyed) return;
+            if (providerReply) {
+                await providers.send(grant, providerReply[1], body);
+                json(response, 200, { accepted: true });
+            } else {
+                await sendEvents(response, options => providers.register(grant, body, options), { waitForFirst: true });
+            }
+            return;
+        }
+        if (level === 'provider') {
+            if (request.method === 'GET' && path === `${prefix}/capabilities`) {
+                json(response, 200, { protocol: 1, access: level, appId: grant.appId, expiresAt: grant.expiresAt,
+                    zone: number, commands: [], events: [], provides: ['sources', 'commands'] });
+                return;
+            }
+            throw new HttpError(403, 'method_not_permitted');
+        }
         if (path === `${prefix}/owner` || path.startsWith(`${prefix}/owner/`) || path === `${prefix}/events/workspace`) {
             if (level !== 'owner') throw new HttpError(403, 'owner_access_required');
         }
@@ -203,6 +234,7 @@ export function createGateway({ core, host = '127.0.0.1', tokens, grantDirectory
                 json(response, 200, {
                     protocol: 1, access: level, zone: number, events,
                     ...(grant ? { appId: grant.appId, expiresAt: grant.expiresAt } : {}),
+                    ...(providerGrant(grant) ? { provides: ['sources', 'commands'] } : {}),
                     commands: description.commands.filter(method => permits(level, method)),
                     ...(level === 'owner' ? { owner: await selected.owner.describe() } : {}),
                 });
@@ -246,8 +278,9 @@ export function createGateway({ core, host = '127.0.0.1', tokens, grantDirectory
             if (response.destroyed || response.writableEnded) return;
             if (response.headersSent) return response.destroy();
             const conflict = conflicts.has(error.code);
-            const status = error instanceof HttpError ? error.status : conflict ? 409 : 502;
-            const code = error instanceof HttpError || conflict ? error.code : 'core_request_failed';
+            const requestError = error instanceof HttpError || error instanceof ProviderError;
+            const status = requestError ? error.status : conflict ? 409 : 502;
+            const code = requestError || conflict ? error.code : 'core_request_failed';
             json(response, status, { error: { code } });
         });
     }

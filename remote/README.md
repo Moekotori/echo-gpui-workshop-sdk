@@ -35,6 +35,8 @@ node remote/gateway.mjs 'D:/path/to/library.sqlite'
 
 `issue` 返回 `id` 和只显示一次的 `token`。在应用中保存 `token`，在宿主保留 `id` 用于撤销。授权目录只保存令牌摘要和权限。运行 `node remote/grants.mjs list <目录>` 查询已授权应用，或运行 `node remote/grants.mjs revoke <目录> <id>` 撤销一个应用。运行中的网关通常在一秒内停止接受旧凭据并断开它的订阅，其他凭据照常使用。已由 Core 接收的操作按原命令语义完成。用 `ECHO_SDK_GRANTS_DIR` 可单独启用应用凭据，也可与原有环境变量凭据一起使用。
 
+向 ECHO 提供音源和服务命令的应用可以单独签发 [`provider` 凭据](providers.md)。注册作用于整个 Core。
+
 ## Node.js
 
 ```js
@@ -70,5 +72,6 @@ Download [the OpenAPI definition](openapi.json) or fetch `/echo-sdk/v1/openapi.j
 | `GET events/workspace` | Owner-only workspace snapshots and progress events. |
 | `POST owner/scan`, `owner/album-loudness` | Owner-only event streams. Send `{ "task": … }` or `{ "id": "…", "force": false }`. |
 | `POST owner/track-tags` | Owner-only MessagePack request and reply. Send `Content-Type: application/msgpack`. |
+| `POST providers`, `POST providers/{sessionId}/reply` | Authenticated [provider registration and callback replies](providers.md). |
 
 The gateway returns `401` for invalid credentials, `403` for an unavailable permission and `409` for stale or conflicting versioned actions. Event streams carry complete JSON values in each `data` field. A job reports its terminal result in `Finished`. Use a fresh connection after a disconnect. For maintenance calls that can take longer than 25 seconds, pass an explicit signal or choose a longer timeout in your HTTP client.

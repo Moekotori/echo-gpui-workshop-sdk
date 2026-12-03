@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const digestToken = token => createHash('sha256').update(token).digest('hex');
-const roles = ['read', 'control', 'owner'];
+const roles = ['read', 'control', 'owner', 'provider'];
 const grantId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const appId = /^[A-Za-z0-9._-]{1,80}$/;
 const maxGrants = 128;
@@ -13,6 +13,7 @@ function validate(grant) {
     if (!grantId.test(grant?.id ?? '') || typeof grant.appId !== 'string' || !appId.test(grant.appId) || !roles.includes(grant.access)
         || !/^[a-f0-9]{64}$/.test(grant.tokenHash)
         || ![null, 1, 2].includes(grant.zone)
+        || (grant.access === 'provider' && grant.zone !== null)
         || (grant.expiresAt !== null && !Number.isFinite(Date.parse(grant.expiresAt)))) {
         throw new TypeError('Invalid SDK grant record.');
     }
@@ -38,6 +39,7 @@ async function load(directory, { skipInvalid = false } = {}) {
 }
 
 export async function issueGrant(directory, { appId: application, access, zone = null, hours } = {}) {
+    if (access === 'provider' && zone !== null) throw new TypeError('Provider registrations are shared across playback zones.');
     if (hours !== undefined && (!Number.isInteger(hours) || hours < 1 || hours > 8760)) {
         throw new RangeError('Expiration must be between 1 and 8760 hours.');
     }

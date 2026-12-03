@@ -38,5 +38,6 @@ const controls = new Set([
 ]);
 
 export function permits(level, method) {
-    return level === 'owner' || reads.has(method) || (level === 'control' && controls.has(method));
+    return level === 'owner' || (level === 'read' && reads.has(method))
+        || (level === 'control' && (reads.has(method) || controls.has(method)));
 }

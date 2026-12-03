@@ -1,4 +1,5 @@
 import { readEvents } from '../lib/event-stream.mjs';
+import { provide } from '../standalone/provider.mjs';
 
 const eventNames = new Set(['playback', 'discovery', 'levels', 'workspace']);
 const loopback = new Set(['127.0.0.1', '[::1]', 'localhost']);
@@ -52,12 +53,44 @@ export function createRemoteClient({ origin, token, zone }) {
             yield value;
         }
     }
+    function providerChannel(signal) {
+        const controller = new AbortController();
+        const abort = () => controller.abort(signal?.reason);
+        if (signal?.aborted) abort();
+        else signal?.addEventListener('abort', abort, { once: true });
+        let events;
+        let session;
+        return {
+            async write(line) {
+                const value = JSON.parse(line);
+                if (!events) events = subscribe('providers', value, { signal: controller.signal });
+                else await request(`providers/${session}/reply`, value, { signal: controller.signal });
+            },
+            async next() {
+                const { value, done } = await events.next();
+                if (done) throw new Error('ECHO provider stream closed.');
+                if (value.type === 'ready') {
+                    if (typeof value.sessionId !== 'string' || !/^[a-f0-9-]{36}$/.test(value.sessionId)) {
+                        throw new Error('Invalid ECHO provider session.');
+                    }
+                    session = value.sessionId;
+                }
+                return value;
+            },
+            stop() {
+                signal?.removeEventListener('abort', abort);
+                controller.abort();
+                events?.return().catch(() => {});
+            },
+        };
+    }
     return {
         forZone: other => createRemoteClient({ origin, token, zone: other }),
         capabilities: options => request('capabilities', undefined, options),
         snapshot: options => request('snapshot', undefined, options),
         call: async (method, input = null, options) => (await request('call', { method, input }, options)).value,
         owner: async (input, options) => (await request('owner', input, options)).value,
+        provide: (contributions, { signal } = {}) => provide(contributions, () => providerChannel(signal), new Set()),
         events(name, options) {
             if (!eventNames.has(name)) throw new TypeError('Unknown gateway event stream.');
             return subscribe(`events/${name}`, undefined, options);
