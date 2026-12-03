@@ -12,6 +12,7 @@
 | Remotely automate a Core you run with separate credentials per application | [Remote SDK gateway](remote/README.md) · [Node client](remote/client.mjs) · [Python SDK](python/) · [OpenAPI](remote/openapi.json) |
 | Publish a remote music catalog, station or service command to ECHO | [Remote providers](remote/providers.md) · [OpenAPI](remote/openapi.json) |
 | Audio tools or native extensions | [Audio controls and native interfaces](native/README.md) |
+| Modify native UI, appearance, view controls and behavior | [Native Mod SDK](mods/README.md) · [Example profile](mods/example.profile.json) · [Profile schema](mods/profile.schema.json) |
 | Plugins for the original ECHO / Steam release | [Original ECHO SDK](https://github.com/Moekotori/echo-workshop-sdk) · [GPUI migration checks](README.en.md#check-an-original-echo-plugin-before-migrating) |
 
 Run `node sdk.mjs capabilities` in the download for the Workshop capability list. Use `echo-gpui --workshop capabilities` or `host.describe` against the installed host to check availability. Echo Link clients can read `status.capabilities` and the peer device's capabilities.

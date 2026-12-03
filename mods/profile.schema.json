@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ECHO native mod profile",
+  "type": "object",
+  "required": ["id"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,80}$" },
+    "settings": { "type": "object", "description": "A patch of preferences reported by the target ECHO host." },
+    "patches": {
+      "type": "array", "maxItems": 256,
+      "items": {
+        "type": "object", "required": ["view", "tree"], "additionalProperties": false,
+        "properties": { "view": { "type": "string", "minLength": 1, "maxLength": 256 }, "tree": { "$ref": "#/$defs/node" } }
+      }
+    },
+    "actions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/action" } }
+  },
+  "$defs": {
+    "size": { "type": "number", "minimum": 0, "maximum": 8192 },
+    "rgb": { "type": "integer", "minimum": 0, "maximum": 16777215 },
+    "node": {
+      "type": "object", "required": ["type"], "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["original", "row", "column", "text", "button"] },
+        "text": { "type": "string", "maxLength": 65536 },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+        "onClick": { "type": "string", "maxLength": 256 },
+        "color": { "$ref": "#/$defs/rgb" },
+        "background": { "$ref": "#/$defs/rgb" },
+        "padding": { "$ref": "#/$defs/size" },
+        "gap": { "$ref": "#/$defs/size" },
+        "size": { "$ref": "#/$defs/size" },
+        "width": { "$ref": "#/$defs/size" },
+        "height": { "$ref": "#/$defs/size" },
+        "fill": { "type": "boolean" }
+      }
+    },
+    "action": {
+      "oneOf": [
+        { "type": "object", "required": ["core"], "additionalProperties": false, "properties": { "core": { "type": "string", "minLength": 1 }, "input": {} } },
+        { "type": "object", "required": ["shortcut"], "additionalProperties": false, "properties": { "shortcut": { "type": ["string", "object"] } } },
+        { "type": "object", "required": ["settings"], "additionalProperties": false, "properties": { "settings": { "type": "object" } } }
+      ]
+    }
+  }
+}

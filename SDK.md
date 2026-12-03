@@ -12,6 +12,7 @@
 | 从其他设备自动化控制自己的 Core，为不同应用发放权限 | [远程 SDK 网关](remote/README.md) · [Node 客户端](remote/client.mjs) · [Python SDK](python/) · [OpenAPI](remote/openapi.json) |
 | 让远程音乐服务器、电台或后台应用向 ECHO 提供音源和命令 | [远程提供器 SDK](remote/providers.md) · [OpenAPI](remote/openapi.json) |
 | 开发音频工具、读取信号路径、频谱和调整 DSP | [Workshop 公开音频接口](README.md#播放控制频谱与-dsp) |
+| 修改原生界面、主题偏好、按钮动作和播放行为 | [原生 Mod SDK](mods/README.md) · [可编辑配置](mods/example.profile.json) · [配置 Schema](mods/profile.schema.json) |
 | 试验原生音频处理传输或 Zankyo 原生模块 | [原生接口与适用版本](native/README.md) |
 | 维护原版 ECHO / Steam 插件 | [原版 ECHO SDK](https://github.com/Moekotori/echo-workshop-sdk) · [GPUI 迁移指南](README.md#从原版-echo-迁移) |
 

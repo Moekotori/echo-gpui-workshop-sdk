@@ -1,0 +1,33 @@
+{
+  "id": "community.player-workspace",
+  "settings": {
+    "uiScalePercent": 108,
+    "accessibilityReduceMotion": true
+  },
+  "patches": [
+    {
+      "view": "echo_gpui::workspace::Workspace",
+      "tree": {
+        "type": "column",
+        "fill": true,
+        "children": [
+          {
+            "type": "row",
+            "background": 1121066,
+            "padding": 8,
+            "gap": 12,
+            "children": [
+              { "type": "button", "text": "Play / pause", "color": 16777215, "onClick": "toggle" },
+              { "type": "button", "text": "Settings", "color": 16777215, "onClick": "settings" }
+            ]
+          },
+          { "type": "original" }
+        ]
+      }
+    }
+  ],
+  "actions": {
+    "toggle": { "shortcut": "playPause" },
+    "settings": { "shortcut": "openSettings" }
+  }
+}
