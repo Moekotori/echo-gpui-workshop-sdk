@@ -76,6 +76,9 @@ export interface OwnerClient {
         { type: 'snapshot'; value: Json } | { type: 'progress'; position_ms: number }
     >;
     watchSignalLevels(options?: { signal?: AbortSignal }): AsyncIterableIterator<[number, number] | null>;
+    scan(task: Json, options?: { signal?: AbortSignal }): AsyncIterableIterator<Json>;
+    albumLoudness(id: string, options?: { force?: boolean; signal?: AbortSignal }): AsyncIterableIterator<Json>;
+    trackTags(payload: Uint8Array, options?: { signal?: AbortSignal }): Promise<Uint8Array>;
 }
 
 export interface CoreClient {

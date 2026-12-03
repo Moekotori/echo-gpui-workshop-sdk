@@ -9,6 +9,7 @@
 | A local player, library tool or background provider | [Standalone SDK](README.en.md#standalone-applications) · [Node client](standalone/core.mjs) · [Rust SDK and controller](rust/) |
 | Complete access to your own local Core workspace | [Owner access](standalone/owner.md) · [Wire reference](standalone/owner-reference.md) |
 | A phone remote, widget, home automation or LAN library client | [Echo Link SDK and HTTP reference](echo-link/README.md) · [Node client](echo-link/client.mjs) · [Types](echo-link/client.d.mts) |
+| Remotely automate a Core you run with read, control or owner credentials | [Remote SDK gateway and HTTP reference](remote/README.md) · [Node client](remote/client.mjs) |
 | Audio tools or native extensions | [Audio controls and native interfaces](native/README.md) |
 | Plugins for the original ECHO / Steam release | [Original ECHO SDK](https://github.com/Moekotori/echo-workshop-sdk) · [GPUI migration checks](README.en.md#check-an-original-echo-plugin-before-migrating) |
 

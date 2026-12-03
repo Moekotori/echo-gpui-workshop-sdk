@@ -2,6 +2,9 @@
 import { spawn } from 'node:child_process';
 import { provide } from './provider.mjs';
 import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 
@@ -95,7 +98,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         return request(ownerArgs, input, 32 * 1024 * 1024 + 8192);
     }
 
-    function watchStream(command, { signal } = {}, demand = false) {
+    function watchStream(command, { signal } = {}, demand = false, finished = () => false) {
         let reader;
         let stopped = false;
         function stop() {
@@ -116,6 +119,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
                     if (demand) await reader.write('\n');
                     const value = await reader.next();
                     if (!closed && !stopped) yield value;
+                    if (finished(value)) return;
                 }
             } catch (error) {
                 if (!closed && !stopped) throw error;
@@ -129,6 +133,37 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
             return() { stop(); return iterator.return(); },
             [Symbol.asyncIterator]() { return this; },
         };
+    }
+    async function trackTags(payload, { signal } = {}) {
+        if (closed) throw new Error('Core client closed.');
+        if (!(payload instanceof Uint8Array) || payload.byteLength < 1 || payload.byteLength > 34 * 1024 * 1024) {
+            throw new TypeError('Provide a nonempty MessagePack tag payload up to 34 MiB.');
+        }
+        const folder = await mkdtemp(join(tmpdir(), 'echo-sdk-tags-'));
+        const input = join(folder, 'request.msgpack');
+        const output = join(folder, 'response.msgpack');
+        try {
+            await writeFile(input, payload, { signal });
+            if (closed) throw new Error('Core client closed.');
+            const child = spawn(executable, [...ownerArgs, 'track-tags', input, output], {
+                stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true, signal,
+            });
+            const stop = () => child.kill();
+            watchers.add(stop);
+            try {
+                let failure;
+                child.once('error', error => { failure = error; });
+                const code = await new Promise(resolve => child.once('close', resolve));
+                if (failure) throw failure;
+                if (code !== 0) throw new Error(`Core tag operation failed (exit ${code}).`);
+                return await readFile(output, { signal });
+            } finally {
+                watchers.delete(stop);
+            }
+        } finally {
+            await Promise.allSettled([unlink(input), unlink(output)]);
+            await rmdir(folder).catch(() => {});
+        }
     }
     const sourcePage = ({ page = 1, pageSize = 24 } = {}) => ({ page, pageSize });
     const catalogItem = method => (id, source = 'Local') => invoke(method, { id, source });
@@ -147,6 +182,17 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
             workspace: (request, target) => ownerRequest({ type: 'workspace', request, target }),
             watchWorkspace: options => watchStream([...ownerArgs, 'watch-workspace'], options),
             watchSignalLevels: options => watchStream([...ownerArgs, 'watch-signal-levels'], options),
+            scan(task, options) {
+                const argument = JSON.stringify(task);
+                if (!argument || argument.length > 12000) throw new RangeError('Scan request exceeds the controller argument limit.');
+                return watchStream([...ownerArgs, 'scan', argument], options, false, value => Object.hasOwn(value, 'Finished'));
+            },
+            albumLoudness(id, { force = false, signal } = {}) {
+                if (typeof id !== 'string' || !id || id.length > 4096) throw new TypeError('Expected an album ID.');
+                const command = [...ownerArgs, 'album-loudness', id, ...(force ? ['--force'] : [])];
+                return watchStream(command, { signal }, false, value => Object.hasOwn(value, 'Finished'));
+            },
+            trackTags,
         },
         async provide(contributions) {
             if (closed) throw new Error('Core client closed.');

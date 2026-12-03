@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { Readable } from 'node:stream';
+import { readEvents } from '../lib/event-stream.mjs';
 
 const apiPath = /^\/echo-link\/(?:v1|v2|peer\/v1)\/[a-zA-Z\d_%./-]+$/;
-const eventLimit = 1024 * 1024;
 
 function deviceOrigin(address) {
     const url = new URL(address);
@@ -151,30 +151,4 @@ export function createEchoLinkClient({ origin, accessToken, direct = false }) {
             yield* readEvents(response.body.pipeThrough(new TextDecoderStream()));
         },
     };
-}
-
-async function* readEvents(stream) {
-    let pending = '';
-    let data = [];
-    let eventSize = 0;
-    for await (const chunk of stream) {
-        pending += chunk;
-        let start = 0;
-        let end;
-        while ((end = pending.indexOf('\n', start)) !== -1) {
-            const line = pending.slice(start, end).replace(/\r$/, '');
-            start = end + 1;
-            if (line === '') {
-                if (data.length) yield JSON.parse(data.join('\n'));
-                data = [];
-                eventSize = 0;
-            } else if (line.startsWith('data:')) {
-                eventSize += Buffer.byteLength(line);
-                if (eventSize > eventLimit) throw new RangeError('Echo Link event exceeds 1 MiB.');
-                data.push(line.slice(5).replace(/^ /, ''));
-            }
-        }
-        pending = pending.slice(start);
-        if (Buffer.byteLength(pending) > eventLimit) throw new RangeError('Echo Link event line exceeds 1 MiB.');
-    }
 }

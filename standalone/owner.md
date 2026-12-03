@@ -6,6 +6,8 @@
 
 Owner access covers the running local Core's workspace operations. It uses the same OS account as the Core. For controllers on another device use [Echo Link](../echo-link/README.md) with that device's pairing credentials. Owner access is a separate local controller transport. Available devices, formats and subscription features follow the target Core's reported capabilities.
 
+To grant workspace access to another device, run the [SDK gateway](../remote/README.md) on the Core host and configure an owner token. The Node owner client also supports scan and album loudness streams with `core.owner.scan` and `core.owner.albumLoudness`, plus MessagePack tag requests with `core.owner.trackTags`.
+
 | 能力 | 对应接口 |
 | --- | --- |
 | 曲库浏览、计数、检索、曲目版本、专辑归并、隐藏与自定义标签 | `workspace` 的 `catalog`、`album`、`track`、`library` |
