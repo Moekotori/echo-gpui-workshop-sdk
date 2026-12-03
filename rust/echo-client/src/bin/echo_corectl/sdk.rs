@@ -84,7 +84,7 @@ async fn session(client: &Client, app: &str) -> io::Result<()> {
     }
 }
 
-fn write_line(mut bytes: Vec<u8>) -> io::Result<()> {
+pub(super) fn write_line(mut bytes: Vec<u8>) -> io::Result<()> {
     let mut out = io::stdout().lock();
     bytes.push(b'\n');
     out.write_all(&bytes)?;

@@ -1140,6 +1140,8 @@ echo-corectl /path/to/library.sqlite workshop invoke community.playlist-service 
 
 ### 独立应用 SDK
 
+需要曲库备份恢复、扫描、标签写入、输出设备和完整工作区操作时，使用[本机 Core 完整访问](standalone/owner.md)。
+
 桌面窗口关闭后，自制播放器、歌单编辑器和后台脚本仍可控制同一用户运行的独立 Core。Node 应用导入 `standalone/core.mjs`，TypeScript 声明随包提供。客户端通过 `echo-corectl` 连接 Core，首次调用时启动一个辅助进程并复用于后续请求。SDK 下载包附 Windows x64 和 Linux x64 控制器。其他平台可从 [Rust SDK](rust/) 构建，将同版本的 `echo-corectl` 放入 PATH，或用 `executable` 或环境变量 `ECHO_CORECTL` 指定路径。
 
 ```js

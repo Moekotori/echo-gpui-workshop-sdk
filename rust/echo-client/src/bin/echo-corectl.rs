@@ -1,3 +1,5 @@
+#[path = "echo_corectl/owner.rs"]
+mod owner;
 #[path = "echo_corectl/sdk.rs"]
 mod sdk;
 
@@ -33,6 +35,8 @@ Core and Workshop
   shutdown                     Shut down the Core from zone 1
   workshop list | workshop invoke PLUGIN COMMAND [JSON]
   sdk APP describe | call METHOD [JSON] | session | watch | watch-discovery [--reconnect] | provide
+  owner describe | session | watch-workspace | watch-signal-levels
+  owner scan JSON | album-loudness ID [--force] | track-tags INPUT OUTPUT
 
 The database defaults to ECHO_GPUI_DB or the configured ECHO GPUI profile.
 Commands connect to a running local Core. Errors go to stderr with a nonzero exit status.";
@@ -68,7 +72,7 @@ async fn run() -> io::Result<()> {
         Some(
             "--zone" | "status" | "queue" | "outputs" | "output" | "search" | "play" | "play-first"
             | "pause" | "resume" | "stop" | "next" | "previous" | "remove" | "shutdown"
-            | "playlists" | "playlist-export" | "workshop" | "sdk",
+            | "playlists" | "playlist-export" | "workshop" | "sdk" | "owner",
         ) => None,
         _ => args.next().map(PathBuf::from),
     };
@@ -97,6 +101,7 @@ async fn run() -> io::Result<()> {
     let client = Client::new(database).in_zone(zone);
     let action = match command {
         ["sdk", app, args @ ..] => return sdk::run(&client, app, args).await,
+        ["owner", args @ ..] => return owner::run(&client, args).await,
         ["workshop", "list"] => return print(json!(client.list_workshop_commands().await?)),
         ["workshop", "invoke", plugin, name, args @ ..] if args.len() <= 1 => {
             let input = args

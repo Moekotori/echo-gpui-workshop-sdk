@@ -529,6 +529,8 @@ echo-corectl /path/to/library.sqlite workshop invoke community.playlist-service 
 
 ### Standalone applications
 
+For direct access to your own local Core workspace, including scans, backups, tag writes and device settings, use the [owner interface](standalone/owner.md).
+
 Import `createCoreClient` from `./standalone/core.mjs` in a Node application. TypeScript declarations ship alongside it. Provide `{database, appId, zone}`. The SDK ZIP includes Windows x64 and Linux x64 controllers. On other platforms build one from the [Rust SDK](rust/), then put the matching `echo-corectl` on PATH or pass its path as `executable` or `ECHO_CORECTL`.
 
 Call `await core.describe()` for the running Core's command list and limits. The typed client covers source browsing and search, queue editing and saved snapshots, playback control and speed, bookmarks and saved segments, track versions and ordered links, artwork, lyrics, history, timers, signal path, output and DSP. Use `core.invoke(method, input)` for any advertised command. Calls use the existing Workshop input schemas and entitlement checks. Plugin handlers see the caller as `app/<appId>`. Plugin-private credentials and storage belong to the plugin runtime.

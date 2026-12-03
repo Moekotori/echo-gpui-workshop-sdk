@@ -45,40 +45,57 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         throw new TypeError('Expected a database path, an application ID, and zone 1 or 2.');
     }
     const args = [database, '--zone', String(zone), 'sdk', appId];
+    const ownerArgs = [database, '--zone', String(zone), 'owner'];
     const watchers = new Set();
     const registrations = new Set();
+    const sessions = new Map();
     let closed = false;
-    let session;
     let queued = 0;
     let tail = Promise.resolve();
 
-    async function invoke(method, input = null) {
+    async function request(command, payload, limit) {
         if (closed) throw new Error('Core client closed.');
         if (queued >= 32) throw new Error('Core client busy.');
-        if (typeof method !== 'string' || !method) throw new TypeError('Expected a Core method name.');
-        const line = JSON.stringify({ method, input }) + '\n';
-        if (Buffer.byteLength(line) > 512 * 1024) throw new RangeError('Core request exceeds 512 KiB.');
+        const line = JSON.stringify(payload) + '\n';
+        if (Buffer.byteLength(line) > limit) throw new RangeError(`Core request exceeds ${limit} bytes.`);
         queued++;
         const operation = tail.then(async () => {
             if (closed) throw new Error('Core client closed.');
-            session ??= transport(executable, [...args, 'session']);
+            let session = sessions.get(command);
+            if (!session) {
+                session = transport(executable, [...command, 'session']);
+                sessions.set(command, session);
+            }
             let reply;
             try {
                 await session.write(line);
                 reply = await session.next();
             } catch (error) {
                 session.stop();
-                session = undefined;
+                sessions.delete(command);
                 throw error;
             }
-            if ('error' in reply) throw new Error(reply.error);
+            if ('error' in reply) {
+                const error = new Error(reply.error);
+                if (reply.code) error.code = reply.code;
+                throw error;
+            }
             return reply.value;
         }).finally(() => { queued--; });
         tail = operation.catch(() => {});
         return operation;
     }
 
-    function watchStream(mode, { signal, reconnect = false } = {}) {
+    async function invoke(method, input = null) {
+        if (typeof method !== 'string' || !method) throw new TypeError('Expected a Core method name.');
+        return request(args, { method, input }, 512 * 1024);
+    }
+
+    function ownerRequest(input) {
+        return request(ownerArgs, input, 32 * 1024 * 1024 + 8192);
+    }
+
+    function watchStream(command, { signal } = {}, demand = false) {
         let reader;
         let stopped = false;
         function stop() {
@@ -91,13 +108,12 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         async function* snapshots() {
             if (closed) throw new Error('Core client closed.');
             if (stopped || signal?.aborted) return;
-            const flags = mode === 'watch-discovery' && reconnect ? ['--reconnect'] : [];
-            reader = transport(executable, [...args, mode, ...flags]);
+            reader = transport(executable, command);
             watchers.add(stop);
             signal?.addEventListener('abort', stop, { once: true });
             try {
                 while (!closed && !stopped) {
-                    if (mode === 'watch-discovery') await reader.write('\n');
+                    if (demand) await reader.write('\n');
                     const value = await reader.next();
                     if (!closed && !stopped) yield value;
                 }
@@ -120,8 +136,18 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         zone,
         forZone: nextZone => createCoreClient({ database, appId, zone: nextZone, executable }),
         invoke,
-        watch: options => watchStream('watch', options),
-        watchDiscovery: options => watchStream('watch-discovery', options),
+        watch: options => watchStream([...args, 'watch'], options),
+        watchDiscovery: options => watchStream([
+            ...args, 'watch-discovery', ...(options?.reconnect ? ['--reconnect'] : []),
+        ], options, true),
+        owner: {
+            describe: () => ownerRequest({ type: 'describe' }),
+            status: () => ownerRequest({ type: 'status' }),
+            request: ownerRequest,
+            workspace: (request, target) => ownerRequest({ type: 'workspace', request, target }),
+            watchWorkspace: options => watchStream([...ownerArgs, 'watch-workspace'], options),
+            watchSignalLevels: options => watchStream([...ownerArgs, 'watch-signal-levels'], options),
+        },
         async provide(contributions) {
             if (closed) throw new Error('Core client closed.');
             return provide(contributions, () => transport(executable, [...args, 'provide']), registrations);
@@ -273,7 +299,8 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         },
         close() {
             closed = true;
-            session?.stop();
+            for (const session of sessions.values()) session.stop();
+            sessions.clear();
             for (const stop of watchers) stop();
             for (const stop of registrations) stop();
         },

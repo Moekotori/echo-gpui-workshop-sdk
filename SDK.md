@@ -7,6 +7,7 @@
 | 开发 ECHO 内的页面、窗口、菜单、播放栏、歌词页或歌词底栏 | [Workshop 创作指南](README.md#作者入口) · [插件模板](starter/) · [TypeScript 类型](starter/echo-workshop.d.ts) · [清单 Schema](schemas/manifest.schema.json) |
 | 接入在线曲库、搜索、歌词、MV、电台、歌单和标签／封面补全 | [音源注册](README.md#注册页面和搜索源) · [Navidrome](navidrome/) · [LRC](lrc-source/) · [MV](mv-source/) · [补全示例](library-enrichment/) |
 | 开发自有播放器、本机曲库工具或后台服务 | [独立应用 SDK](README.md#独立应用-sdk) · [Node 客户端](standalone/core.mjs) · [Rust SDK 与控制器](rust/) · [独立音源和服务](README.md#独立应用提供音源和服务) |
+| 完整操作自己运行的 Core，含曲库维护、设备、输出、播放控制和订阅 | [本机 Core 完整访问](standalone/owner.md) · [协议操作参考](standalone/owner-reference.md) |
 | 开发手机遥控、桌面组件、智能家居或局域网曲库客户端 | [Echo Link SDK](echo-link/README.md) · [Node 客户端](echo-link/client.mjs) · [类型](echo-link/client.d.mts) · [跨语言 HTTP 参考](echo-link/README.md#http-api) |
 | 开发音频工具、读取信号路径、频谱和调整 DSP | [Workshop 公开音频接口](README.md#播放控制频谱与-dsp) |
 | 试验原生音频处理传输或 Zankyo 原生模块 | [原生接口与适用版本](native/README.md) |

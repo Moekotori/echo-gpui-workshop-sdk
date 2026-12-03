@@ -7,6 +7,7 @@
 | Native pages, windows, menus, player bars or lyrics views in ECHO | [Workshop guide](README.en.md) · [Starter](starter/) · [TypeScript definitions](starter/echo-workshop.d.ts) · [Manifest schema](schemas/manifest.schema.json) |
 | Streaming catalogs, search, lyrics, music videos, radio, playlists or metadata | [Navidrome](navidrome/) · [LRC](lrc-source/) · [MV](mv-source/) · [Library enrichment](library-enrichment/) |
 | A local player, library tool or background provider | [Standalone SDK](README.en.md#standalone-applications) · [Node client](standalone/core.mjs) · [Rust SDK and controller](rust/) |
+| Complete access to your own local Core workspace | [Owner access](standalone/owner.md) · [Wire reference](standalone/owner-reference.md) |
 | A phone remote, widget, home automation or LAN library client | [Echo Link SDK and HTTP reference](echo-link/README.md) · [Node client](echo-link/client.mjs) · [Types](echo-link/client.d.mts) |
 | Audio tools or native extensions | [Audio controls and native interfaces](native/README.md) |
 | Plugins for the original ECHO / Steam release | [Original ECHO SDK](https://github.com/Moekotori/echo-workshop-sdk) · [GPUI migration checks](README.en.md#check-an-original-echo-plugin-before-migrating) |

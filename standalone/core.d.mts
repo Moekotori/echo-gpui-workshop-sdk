@@ -44,6 +44,40 @@ export interface DiscoverySnapshot {
     sources: Awaited<ReturnType<WorkshopContext['sources']['list']>>;
     commands: Awaited<ReturnType<WorkshopContext['commands']['core']['list']>>;
 }
+export type CoreTarget = CoreSnapshot['target'];
+export type CoreBoundary = CoreSnapshot['boundary'];
+
+export type WorkspaceRequest = { request: string; [key: string]: Json };
+
+export type OwnerRequest =
+    | { type: 'describe' | 'status' | 'share_library' }
+    | { type: 'workspace'; request: WorkspaceRequest; target?: CoreTarget }
+    | { type: 'control'; id: string; target: CoreTarget; expected: CoreBoundary; control: Json }
+    | { type: 'submit'; command: { id: string; target: CoreTarget; expected: CoreBoundary; action: Json } }
+    | { type: 'history_export'; query: Json; labels: Json }
+    | { type: 'shutdown'; target: CoreTarget };
+
+export interface OwnerDescription {
+    protocol: 1;
+    workspace: { revision: number; [key: string]: number | boolean };
+    target: CoreTarget;
+    operations: OwnerRequest['type'][];
+    streams: string[];
+    binary: string[];
+    maxRequestBytes: number;
+}
+
+export interface OwnerClient {
+    describe(): Promise<OwnerDescription>;
+    status(): Promise<CoreSnapshot>;
+    request<T = Json>(input: OwnerRequest): Promise<T>;
+    workspace<T = Json>(request: WorkspaceRequest, target?: CoreTarget): Promise<T>;
+    watchWorkspace(options?: { signal?: AbortSignal }): AsyncIterableIterator<
+        { type: 'snapshot'; value: Json } | { type: 'progress'; position_ms: number }
+    >;
+    watchSignalLevels(options?: { signal?: AbortSignal }): AsyncIterableIterator<[number, number] | null>;
+}
+
 export interface CoreClient {
     readonly zone: 1 | 2;
     /** Connect another control session to a different playback zone of the same Core. */
@@ -53,6 +87,7 @@ export interface CoreClient {
     provide(contributions: AppContributions): Promise<AppRegistration>;
     describe(): Promise<CoreDescription>;
     invoke(method: string, input?: Json): Promise<Json>;
+    readonly owner: OwnerClient;
     watch(options?: { signal?: AbortSignal }): AsyncIterable<CoreSnapshot>;
     sources: Pick<WorkshopContext['sources'], 'list' | 'browse' | 'search'>;
     queue: Omit<WorkshopContext['queue'], 'onChanged' | 'saved'> & {
