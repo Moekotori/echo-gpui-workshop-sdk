@@ -1,0 +1,124 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ECHO GPUI SDK Gateway",
+    "version": "1.0.0",
+    "description": "An opt-in gateway for a local ECHO Core. The capabilities operation returns the methods enabled by the running Core and the supplied credential."
+  },
+  "servers": [{ "url": "/echo-sdk/v1" }],
+  "security": [{ "GatewayToken": [] }],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "operationId": "openApi",
+        "security": [],
+        "responses": { "200": { "description": "Gateway OpenAPI definition", "content": { "application/json": { "schema": { "type": "object" } } } } }
+      }
+    },
+    "/capabilities": {
+      "parameters": [{ "$ref": "#/components/parameters/Zone" }],
+      "get": {
+        "operationId": "getCapabilities",
+        "responses": { "200": { "description": "Effective access", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Capabilities" } } } }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/snapshot": {
+      "parameters": [{ "$ref": "#/components/parameters/Zone" }],
+      "get": {
+        "operationId": "getSnapshot",
+        "responses": { "200": { "description": "Current playback snapshot", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Snapshot" } } } }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/call": {
+      "parameters": [{ "$ref": "#/components/parameters/Zone" }],
+      "post": {
+        "operationId": "callCoreMethod",
+        "description": "Use a method returned by getCapabilities. Input and result follow the selected Core method's contract.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Call" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Result" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/events/{stream}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Zone" },
+        { "name": "stream", "in": "path", "required": true, "schema": { "type": "string", "enum": ["playback", "discovery", "levels", "workspace"] } }
+      ],
+      "get": {
+        "operationId": "subscribe",
+        "description": "Each SSE data field carries a complete JSON event. The workspace stream requires owner access.",
+        "responses": { "200": { "$ref": "#/components/responses/Stream" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/owner": {
+      "parameters": [{ "$ref": "#/components/parameters/Zone" }],
+      "post": {
+        "operationId": "callOwnerOperation",
+        "description": "Requires owner access. See the Core owner wire reference for the fields accepted by each request type.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OwnerRequest" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Result" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/owner/scan": {
+      "parameters": [{ "$ref": "#/components/parameters/Zone" }],
+      "post": {
+        "operationId": "scanFolder",
+        "description": "Requires owner access. The scan task and result follow the Core owner wire reference.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["task"], "properties": { "task": { "type": "object" } } } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Stream" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/owner/album-loudness": {
+      "parameters": [{ "$ref": "#/components/parameters/Zone" }],
+      "post": {
+        "operationId": "analyzeAlbumLoudness",
+        "description": "Requires owner access.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 4096 }, "force": { "type": "boolean", "default": false } } } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Stream" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/owner/track-tags": {
+      "parameters": [{ "$ref": "#/components/parameters/Zone" }],
+      "post": {
+        "operationId": "exchangeTrackTags",
+        "description": "Requires owner access. Uses the Core MessagePack tag protocol.",
+        "requestBody": { "required": true, "content": { "application/msgpack": { "schema": { "type": "string", "format": "binary" } } } },
+        "responses": { "200": { "description": "MessagePack reply", "content": { "application/msgpack": { "schema": { "type": "string", "format": "binary" } } } }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "GatewayToken": { "type": "http", "scheme": "bearer" } },
+    "parameters": {
+      "Zone": { "name": "zone", "in": "query", "description": "Playback zone. Uses the grant's zone or zone 1 when omitted.", "schema": { "type": "integer", "enum": [1, 2] } }
+    },
+    "responses": {
+      "Result": { "description": "Core operation reply", "content": { "application/json": { "schema": { "type": "object", "required": ["value"], "properties": { "value": {} } } } } },
+      "Stream": { "description": "Server-sent events with JSON data. Closing the connection releases the subscription or cancels the job.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+      "Error": { "description": "Gateway or Core error", "content": { "application/json": { "schema": { "type": "object", "required": ["error"], "properties": { "error": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } } } } } } } }
+    },
+    "schemas": {
+      "Capabilities": {
+        "type": "object", "required": ["protocol", "access", "zone", "commands", "events"],
+        "properties": {
+          "protocol": { "const": 1 },
+          "access": { "type": "string", "enum": ["read", "control", "owner"] },
+          "zone": { "type": "integer", "enum": [1, 2] },
+          "appId": { "type": "string" },
+          "expiresAt": { "type": ["string", "null"], "format": "date-time" },
+          "commands": { "type": "array", "items": { "type": "string" } },
+          "events": { "type": "array", "items": { "type": "string" } },
+          "owner": { "type": "object" }
+        }
+      },
+      "Snapshot": {
+        "type": "object", "required": ["target", "boundary", "playback"],
+        "properties": { "target": { "type": "object" }, "boundary": { "type": "object" }, "playback": { "type": "object" } }
+      },
+      "Call": { "type": "object", "required": ["method"], "properties": { "method": { "type": "string", "minLength": 1 }, "input": {} } },
+      "OwnerRequest": {
+        "type": "object", "required": ["type"],
+        "properties": { "type": { "type": "string", "enum": ["describe", "status", "workspace", "submit", "control", "history_export", "share_library", "shutdown"] } }
+      }
+    }
+  }
+}

@@ -12,18 +12,18 @@ export class GatewayError extends Error {
     }
 }
 
-export function createRemoteClient({ origin, token, zone = 1 }) {
+export function createRemoteClient({ origin, token, zone }) {
     const base = new URL(origin);
     const supportedOrigin = base.protocol === 'https:' || (base.protocol === 'http:' && loopback.has(base.hostname));
     if (!supportedOrigin || base.username || base.password || base.pathname !== '/' || base.search || base.hash) {
         throw new TypeError('Use an HTTPS gateway origin, or HTTP on loopback.');
     }
-    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token) || ![1, 2].includes(zone)) {
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token) || (zone !== undefined && ![1, 2].includes(zone))) {
         throw new TypeError('Set a gateway token and a valid playback zone.');
     }
     async function send(path, body, signal) {
         const url = new URL(`/echo-sdk/v1/${path}`, base);
-        url.searchParams.set('zone', String(zone));
+        if (zone !== undefined) url.searchParams.set('zone', String(zone));
         const headers = { authorization: `Bearer ${token}` };
         const binary = body instanceof Uint8Array;
         if (body !== undefined) headers['content-type'] = binary ? 'application/msgpack' : 'application/json';

@@ -9,7 +9,7 @@
 | 开发自有播放器、本机曲库工具或后台服务 | [独立应用 SDK](README.md#独立应用-sdk) · [Node 客户端](standalone/core.mjs) · [Rust SDK 与控制器](rust/) · [独立音源和服务](README.md#独立应用提供音源和服务) |
 | 完整操作自己运行的 Core，含曲库维护、设备、输出、播放控制和订阅 | [本机 Core 完整访问](standalone/owner.md) · [协议操作参考](standalone/owner-reference.md) |
 | 开发手机遥控、桌面组件、智能家居或局域网曲库客户端 | [Echo Link SDK](echo-link/README.md) · [Node 客户端](echo-link/client.mjs) · [类型](echo-link/client.d.mts) · [跨语言 HTTP 参考](echo-link/README.md#http-api) |
-| 从其他设备自动化控制自己的 Core，按需授予只读、控制或所有者权限 | [远程 SDK 网关](remote/README.md) · [Node 客户端](remote/client.mjs) · [HTTP 参考](remote/README.md#http-api) |
+| 从其他设备自动化控制自己的 Core，为不同应用发放权限 | [远程 SDK 网关](remote/README.md) · [Node 客户端](remote/client.mjs) · [Python SDK](python/) · [OpenAPI](remote/openapi.json) |
 | 开发音频工具、读取信号路径、频谱和调整 DSP | [Workshop 公开音频接口](README.md#播放控制频谱与-dsp) |
 | 试验原生音频处理传输或 Zankyo 原生模块 | [原生接口与适用版本](native/README.md) |
 | 维护原版 ECHO / Steam 插件 | [原版 ECHO SDK](https://github.com/Moekotori/echo-workshop-sdk) · [GPUI 迁移指南](README.md#从原版-echo-迁移) |

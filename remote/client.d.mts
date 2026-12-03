@@ -16,6 +16,8 @@ export interface RemoteClient {
         protocol: 1;
         access: 'read' | 'control' | 'owner';
         zone: 1 | 2;
+        appId?: string;
+        expiresAt?: string | null;
         commands: string[];
         events: Stream[];
         owner?: OwnerDescription;

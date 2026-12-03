@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 import { createCoreClient } from '../standalone/core.mjs';
 import { permits } from './access.mjs';
+import { createGrantSource } from './grants.mjs';
 
 const prefix = '/echo-sdk/v1';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -17,6 +18,7 @@ const regularLimit = 512 * 1024;
 const ownerLimit = 32 * 1024 * 1024 + 8192;
 const tagLimit = 34 * 1024 * 1024;
 const conflicts = new Set(['wrong_target', 'stale_state', 'command_id_conflict']);
+const openApi = JSON.parse(readFileSync(new URL('./openapi.json', import.meta.url), 'utf8'));
 
 const streams = new Map([
     ['playback', (core, options) => core.watch(options)],
@@ -35,12 +37,10 @@ class HttpError extends Error {
 
 const digest = value => createHash('sha256').update(value).digest();
 
-function authorize(tokens, header) {
+function authorizationToken(header) {
     if (typeof header !== 'string' || !header.startsWith('Bearer ')) return undefined;
     const supplied = header.slice(7);
-    if (!tokenPattern.test(supplied)) return undefined;
-    const hash = digest(supplied);
-    return tokens.find(([, expected]) => timingSafeEqual(expected, hash))?.[0];
+    return tokenPattern.test(supplied) ? supplied : undefined;
 }
 
 function json(response, status, value) {
@@ -97,37 +97,73 @@ async function sendEvents(response, subscribe) {
 }
 
 /** Publish a same-user Core through an explicitly bound, token-authenticated HTTP(S) endpoint. */
-export function createGateway({ core, host = '127.0.0.1', tokens, tls } = {}) {
+export function createGateway({ core, host = '127.0.0.1', tokens, grantDirectory, tls } = {}) {
     if (!isIP(host)) throw new TypeError('Set the gateway host to an explicit IP address.');
     if (!loopback.has(host) && (!tls?.cert || !tls?.key)) {
         throw new TypeError('A non-loopback gateway requires a TLS certificate and key.');
     }
     if (tls && (!tls.cert || !tls.key)) throw new TypeError('Set both the TLS certificate and key.');
     const credentials = levels.flatMap(level => tokens?.[level] === undefined ? [] : [[level, tokens[level]]]);
-    if (!credentials.length || credentials.some(([, token]) => typeof token !== 'string' || !tokenPattern.test(token))
+    if ((!credentials.length && !grantDirectory) || credentials.some(([, token]) => typeof token !== 'string' || !tokenPattern.test(token))
         || new Set(credentials.map(([, token]) => token)).size !== credentials.length) {
-        throw new TypeError('Configure at least one distinct 43-character gateway token.');
+        throw new TypeError('Configure a grant directory or distinct 43-character gateway tokens.');
     }
     const hashes = credentials.map(([level, token]) => [level, digest(token)]);
+    const grants = grantDirectory ? createGrantSource(grantDirectory) : null;
+    const grantedRequests = new Map();
+    let refreshTimer;
+    let refreshing = false;
     const cores = new Map([[1, core]]);
     let activeCalls = 0;
     let activeStreams = 0;
     let activeJobs = 0;
 
+    async function refreshGrants() {
+        if (refreshing) return;
+        refreshing = true;
+        try {
+            await grants.refresh();
+        } catch {
+            // The source clears unavailable or invalid application grants.
+        } finally {
+            refreshing = false;
+            for (const [response, grant] of grantedRequests) {
+                const current = grants.lookup(grant.tokenHash);
+                if (current?.id !== grant.id || current.access !== grant.access || current.zone !== grant.zone
+                    || current.appId !== grant.appId || current.expiresAt !== grant.expiresAt) response.destroy();
+            }
+        }
+    }
+
     async function handle(request, response) {
-        const level = authorize(hashes, request.headers.authorization);
+        const url = new URL(request.url, 'http://localhost');
+        const path = url.pathname;
+        if (request.method === 'GET' && path === `${prefix}/openapi.json`) {
+            json(response, 200, openApi);
+            return;
+        }
+        const supplied = authorizationToken(request.headers.authorization);
+        const hash = supplied ? digest(supplied) : undefined;
+        const fixedLevel = hash ? hashes.find(([, expected]) => timingSafeEqual(expected, hash))?.[0] : undefined;
+        const grant = hash && !fixedLevel && grants ? grants.lookup(hash.toString('hex')) : undefined;
+        const level = fixedLevel ?? grant?.access;
         if (!level) {
             response.setHeader('www-authenticate', 'Bearer');
             throw new HttpError(401, 'unauthorized');
         }
-        const url = new URL(request.url, 'http://localhost');
-        const zone = url.searchParams.get('zone') ?? '1';
+        const zone = url.searchParams.get('zone') ?? String(grant?.zone ?? 1);
         if (zone !== '1' && zone !== '2') throw new HttpError(400, 'invalid_zone');
-        const path = url.pathname;
+        const number = Number(zone);
+        if (grant?.zone && grant.zone !== number) throw new HttpError(403, 'zone_not_permitted');
+        if (grant) {
+            grantedRequests.set(response, grant);
+            const release = () => grantedRequests.delete(response);
+            response.once('close', release);
+            response.once('finish', release);
+        }
         if (path === `${prefix}/owner` || path.startsWith(`${prefix}/owner/`) || path === `${prefix}/events/workspace`) {
             if (level !== 'owner') throw new HttpError(403, 'owner_access_required');
         }
-        const number = Number(zone);
         if (!cores.has(number)) cores.set(number, core.forZone(number));
         const selected = cores.get(number);
         const event = request.method === 'GET' && path.startsWith(`${prefix}/events/`)
@@ -166,6 +202,7 @@ export function createGateway({ core, host = '127.0.0.1', tokens, tls } = {}) {
                 const events = [...streams.keys()].filter(name => name !== 'workspace' || level === 'owner');
                 json(response, 200, {
                     protocol: 1, access: level, zone: number, events,
+                    ...(grant ? { appId: grant.appId, expiresAt: grant.expiresAt } : {}),
                     commands: description.commands.filter(method => permits(level, method)),
                     ...(level === 'owner' ? { owner: await selected.owner.describe() } : {}),
                 });
@@ -179,7 +216,10 @@ export function createGateway({ core, host = '127.0.0.1', tokens, tls } = {}) {
                     && Array.isArray(body.input?.tracks) && body.input.tracks.some(track => track?.kind === 'stream')) {
                     throw new HttpError(403, 'owner_access_required');
                 }
-                json(response, 200, { value: await selected.invoke(body.method, body.input) });
+                const value = grant
+                    ? await selected.owner.workspace({ request: 'workshop_host', app: grant.appId, method: body.method, input: body.input ?? null })
+                    : await selected.invoke(body.method, body.input);
+                json(response, 200, { value });
             } else if (request.method === 'POST' && path === `${prefix}/owner`) {
                 const body = await readJson(request, ownerLimit);
                 if (typeof body?.type !== 'string' || !body.type) throw new HttpError(400, 'invalid_owner_request');
@@ -219,11 +259,14 @@ export function createGateway({ core, host = '127.0.0.1', tokens, tls } = {}) {
     return {
         address: () => server.address(),
         async listen(port = 26791) {
+            if (grants) await grants.refresh();
             server.listen(port, host);
             await once(server, 'listening');
+            if (grants) refreshTimer = setInterval(refreshGrants, 1000);
             return server.address();
         },
         async close() {
+            clearInterval(refreshTimer);
             const closed = server.listening ? once(server, 'close') : Promise.resolve();
             if (server.listening) server.close();
             server.closeAllConnections();
@@ -249,7 +292,7 @@ async function main() {
     const tokens = Object.fromEntries(levels.map(level => [level, process.env[`ECHO_SDK_${level.toUpperCase()}_TOKEN`]]));
     for (const level of levels) delete process.env[`ECHO_SDK_${level.toUpperCase()}_TOKEN`];
     const core = createCoreClient({ database, appId: 'echo.remote-gateway' });
-    const gateway = createGateway({ core, host, tokens, tls });
+    const gateway = createGateway({ core, host, tokens, grantDirectory: process.env.ECHO_SDK_GRANTS_DIR, tls });
     const address = await gateway.listen(port);
     console.log(`ECHO SDK gateway listening on ${address.address}:${address.port}`);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => gateway.close());
