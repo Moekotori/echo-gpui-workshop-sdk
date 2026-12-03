@@ -1,6 +1,6 @@
 # ECHO GPUI Workshop 插件协议 1
 
-[公开 SDK](https://github.com/Moekotori/echo-gpui-workshop-sdk) · [下载](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest) · [反馈与讨论](https://github.com/Moekotori/echo-gpui-workshop-sdk/issues) · [English quickstart](README.en.md)
+[全部开发者 SDK](SDK.md) · [下载](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest) · [反馈与讨论](https://github.com/Moekotori/echo-gpui-workshop-sdk/issues) · [English quickstart](README.en.md)
 
 开发自制播放器、歌单工具或音源服务可从[独立应用 SDK](#独立应用-sdk)开始，示例覆盖[注册能力](#独立应用提供音源和服务)和[实时发现](#订阅可用音源和服务命令)。
 
@@ -1140,7 +1140,7 @@ echo-corectl /path/to/library.sqlite workshop invoke community.playlist-service 
 
 ### 独立应用 SDK
 
-桌面窗口关闭后，自制播放器、歌单编辑器和后台脚本仍可控制同一用户运行的独立 Core。Node 应用导入 `standalone/core.mjs`，TypeScript 声明随包提供。客户端通过 `echo-corectl` 连接 Core，首次调用时启动一个辅助进程并复用于后续请求。带有本平台辅助程序的 SDK 压缩包解压后可直接使用。其他情况下，把同版本的 `echo-corectl` 放入 PATH，也可以用 `executable` 或环境变量 `ECHO_CORECTL` 指定它的路径。源码构建使用 `cargo build --release -p echo-server -p echo-client --bins`。
+桌面窗口关闭后，自制播放器、歌单编辑器和后台脚本仍可控制同一用户运行的独立 Core。Node 应用导入 `standalone/core.mjs`，TypeScript 声明随包提供。客户端通过 `echo-corectl` 连接 Core，首次调用时启动一个辅助进程并复用于后续请求。SDK 下载包附 Windows x64 和 Linux x64 控制器。其他平台可从 [Rust SDK](rust/) 构建，将同版本的 `echo-corectl` 放入 PATH，或用 `executable` 或环境变量 `ECHO_CORECTL` 指定路径。
 
 ```js
 import { createCoreClient } from './standalone/core.mjs';

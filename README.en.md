@@ -1,6 +1,6 @@
 # ECHO GPUI Workshop SDK
 
-[中文开发指南](README.md) · [Download](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest)
+[All developer SDKs](SDK.en.md) · [中文开发指南](README.md) · [Download](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest)
 
 To build a player, playlist tool or music provider, start with the [standalone SDK](#standalone-applications), [provider example](#provide-music-and-commands-from-a-standalone-app) and [live discovery](#watch-available-sources-and-service-commands).
 
@@ -529,7 +529,7 @@ echo-corectl /path/to/library.sqlite workshop invoke community.playlist-service 
 
 ### Standalone applications
 
-Import `createCoreClient` from `./standalone/core.mjs` in a Node application. TypeScript declarations ship alongside it. Provide `{database, appId, zone}` and use the controller in the platform SDK archive, put the matching `echo-corectl` on PATH, or pass its path as `executable` or `ECHO_CORECTL`. Build the native programs with `cargo build --release -p echo-server -p echo-client --bins`.
+Import `createCoreClient` from `./standalone/core.mjs` in a Node application. TypeScript declarations ship alongside it. Provide `{database, appId, zone}`. The SDK ZIP includes Windows x64 and Linux x64 controllers. On other platforms build one from the [Rust SDK](rust/), then put the matching `echo-corectl` on PATH or pass its path as `executable` or `ECHO_CORECTL`.
 
 Call `await core.describe()` for the running Core's command list and limits. The typed client covers source browsing and search, queue editing and saved snapshots, playback control and speed, bookmarks and saved segments, track versions and ordered links, artwork, lyrics, history, timers, signal path, output and DSP. Use `core.invoke(method, input)` for any advertised command. Calls use the existing Workshop input schemas and entitlement checks. Plugin handlers see the caller as `app/<appId>`. Plugin-private credentials and storage belong to the plugin runtime.
 
