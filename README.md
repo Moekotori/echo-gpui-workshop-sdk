@@ -219,6 +219,8 @@ export function activate({ actions, playback, library }) {
 
 在清单的 `gpui.requires.features` 声明 `playerBar.lyricsLayout`，在 `activate` 调用 `playerBar.registerLyricsLayout(id, { title, items, appearance })`。启用插件后，在歌词页打开 **歌词设置 → 底栏**，从底栏样式卡片中选择插件布局。歌词样式画廊的 **底栏** 页签及 **设置 → 外观 → 歌词页底栏布局** 也提供同一个选择。宿主继续渲染歌词、封面及原生设置面板。离开歌词页回到主窗口底栏。停用插件或点选任一内置底栏样式即可恢复原生歌词底栏。自带舞台播放控件的歌词样式沿用自己的控件。
 
+**宿主版本**。ECHO GPUI 26.12.03 起支持 `playerBar.lyricsLayout.multipleSpacers` 和 `playerBar.lyricsLayout.groups`。在 `gpui.requires.features` 声明布局所需的能力。有旧版兼容路径时，可先调用 `await ctx.hostInvoke('host.describe')` 检查返回的 `features`，再注册对应布局。
+
 - 每个插件最多 4 个歌词布局，每个布局最多 12 项。各放一个 `playPause` 和 `seek`。可加入 `track`、`previous`、`next`、`like`、`playbackMode`、`volumeSlider`、`queue`、`desktopLyrics`、`lyricsSettings`、`spacer` 以及本插件注册的 `action`。`seek` 固定贯穿窗口，其余项按声明顺序排列。
 - **弹性间隔**。宿主声明 `playerBar.lyricsLayout.multipleSpacers` 时，可重复使用 `{ type: 'spacer' }`，每个都计入 12 项上限。在左组和中组、中组和右组之间各放一个，两个间隔均分可用空间。两侧控件组宽度不同时，中组会偏离窗口正中央。需要多个间隔的插件应在 `gpui.requires.features` 中声明该能力。
 - **独立三组**。宿主声明 `playerBar.lyricsLayout.groups` 时，可用 `groups: { left, center, right }` 代替 `items`。左右边区等宽，中央组对准窗口中心。三组共用 12 项上限，各放一个 `playPause` 和 `seek`。声明在任意组的 `seek` 都渲染为顶沿的全宽进度线。
@@ -228,7 +230,7 @@ export function activate({ actions, playback, library }) {
 - `appearance.height` 控制展开高度，`durationMs` 控制升降时长，`hideDelayMs` 控制离开后的收起延时，`approach` 控制底部唤起距离。拖动滑杆或打开歌词设置时保持展开，设置面板给底栏预留空间。收起后进度线仍可跳播。
 - `appearance.background` 使用 `0xRRGGBBAA`，`foreground` 和 `shadow` 使用 `0xRRGGBB`。`seek` 和 `volume` 可分别设置 `thickness`、`thumbSize` 及 `track`、`fill`、`thumb` 三种颜色。滑杆由 GPUI 绘制，圆点在悬停和拖动时显示。播放模式图标与提示来自实时播放状态，队列与桌面歌词连接到宿主界面。
 
-导入 [歌词底栏示例](lyrics-player-bar/echo.workshop.json)。`edge` 演示两个弹性间隔，`centered` 演示独立三组、时间、展开音量及封面配色。运行 `node sdk.mjs preview lyrics-player-bar --player-layout centered` 检查注册。完整参数和取值范围见 [TypeScript 声明](starter/echo-workshop.d.ts)。可用 `host.describe().features` 检查宿主支持的能力。
+导入 [歌词底栏示例](lyrics-player-bar/echo.workshop.json)。`edge` 用两个弹性间隔分开三组控件。左组是收藏，中组包含播放控件和时间，右组包含队列、桌面歌词和音量。`centered` 将这三组独立对齐，并演示展开音量与封面配色。运行 `node sdk.mjs preview lyrics-player-bar --player-layout edge` 检查双间隔布局，将 `edge` 改为 `centered` 可检查独立三组布局。完整参数和取值范围见 [TypeScript 声明](starter/echo-workshop.d.ts)。可用 `host.describe().features` 检查宿主支持的能力。
 
 在 Windows 开发构建上运行 `npm run ui:inspect -- --lyrics-bar-test --screenshot`。它在独立测试库中打开已启用 `centered` 的歌词页，切换两首有不同封面的样例曲，实际触发鼠标和键盘事件并导出逐步 PNG 与 `lyrics-bar-results.json`。支持 `--lyrics-style <id>` 指定使用宿主底栏的歌词样式，或 `--exe <path>` 使用已有的 `ui-preview` 构建。需要已登录且未最小化的 Windows 桌面，以及支持 `gfxcapture` 的 FFmpeg。
 

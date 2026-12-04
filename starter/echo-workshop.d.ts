@@ -1770,6 +1770,8 @@ export interface WorkshopContext {
         registerLayout(id: string, descriptor: Descriptor & { items: readonly PlayerBarItem[] }): void;
         /**
          * Requires playerBar.lyricsLayout. Include exactly one playPause and one seek.
+         * ECHO GPUI 26.12.03 introduced playerBar.lyricsLayout.multipleSpacers and
+         * playerBar.lyricsLayout.groups. Groups keep the center group at the window center.
          * With playerBar.lyricsLayout.multipleSpacers, each spacer takes an equal share
          * of the remaining flexible space and counts toward the 12-item limit.
          */

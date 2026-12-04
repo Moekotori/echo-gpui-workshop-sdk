@@ -9,6 +9,7 @@ export function activate({ playerBar }) {
             { type: 'playPause' },
             { type: 'next' },
             { type: 'playbackMode' },
+            { type: 'time' },
             { type: 'seek' },
             { type: 'spacer' },
             { type: 'queue' },
