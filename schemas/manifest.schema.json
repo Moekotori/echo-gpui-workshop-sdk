@@ -18,7 +18,7 @@
     "content": {
       "type": "object",
       "required": ["kind"],
-      "properties": { "kind": { "const": "plugin-package" } }
+      "properties": { "kind": { "enum": ["plugin-package", "theme"] } }
     },
     "gpui": {
       "type": "object",

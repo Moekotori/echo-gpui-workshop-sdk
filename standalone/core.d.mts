@@ -97,12 +97,9 @@ export interface CoreClient {
         saved: Omit<WorkshopContext['queue']['saved'], 'onChanged'>;
     };
     playback: Omit<WorkshopContext['playback'], 'onChanged' | 'onTrackChanged' | 'onClock' | 'onTransportChanged'>;
-    library: Pick<WorkshopContext['library'], 'query' | 'track' | 'summary' | 'album' | 'albumForTrack' | 'artist'
-        | 'relatedAlbums' | 'albumVersions' | 'similarLocalTracks'
-        | 'artistByName' | 'artistCredits' | 'albumCredits' | 'trackArtistCredits'
-        | 'albums' | 'artists' | 'trackVersions' | 'editTrackVersions' | 'linkedTracks' | 'searchTracks' | 'playlistItems'
-        | 'findTrackInPlaylists' | 'appendPlaylistTracks' | 'transferPlaylistItems' | 'playlistGroups'
-        | 'playlistsInGroup' | 'editPlaylistGroup' | 'playlistRecovery' | 'restorePlaylistRecovery'>;
+    media: WorkshopContext['media'];
+    home: WorkshopContext['home'];
+    library: Omit<WorkshopContext['library'], 'onChanged' | 'onFavoritesChanged'>;
     audio: Omit<WorkshopContext['audio'], 'onAnalysis' | 'onSignalPathChanged' | 'canvas'> & {
         canvas: Omit<WorkshopContext['audio']['canvas'], 'registerCachedAsset'>;
     };

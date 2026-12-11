@@ -8,6 +8,7 @@
 | 可信入口 `context.hostInvoke("web.*")`、`"mediaImport.*"` | `system:full`、`fs:plugin`、`network:request`；下载端口由可信入口声明 |
 | `echo.storage.isSecure/get/set/remove` | `fs:plugin`；`remoteModels.credentialKeys`、资料提供器的 `activationStorageKey` 和可信入口的 `credentials.keys` 交给系统凭据存储 |
 | `echo.files.export` | `fs:export`；PNG 和 JSON 上限 32 MiB，由用户在系统对话框选择保存位置 |
+| `scanInputExtensions` 与可信入口 `prepareScanInputs` | `library:scan-preprocess`、`system:full` 和 `background:run`；为 ECHO 本地目录扫描准备受支持的输入文件 |
 | `echo.presence.steam` | `presence:control` 和用户的 Steam 状态设置；停用插件清除它持有的状态 |
 | `echo.events.on("playback:status")`、播放与队列操作 | `playback:read`、`playback:control`、`queue:control` 分别授权 |
 | `echo.audio.output.getSignalPath()` 和 `onSignalPathChanged()` | `audio:output-read` |
@@ -19,6 +20,10 @@
 | `echo.home.getHistory/getStats` | `home:read`；本机听歌历史和有界统计，返回展示字段 |
 | `echo.queue.recommendationContext/prepareNext/cancelPrepared` | `queue:read`；准备和取消另需 `queue:control`，每次最多 3 首 |
 | 歌曲菜单和底栏 | `contributes.trackContextMenus` 和 `contributes.playerBarActions` 引用已注册的命令，歌曲菜单支持单曲选择 |
+
+## 本地扫描预处理
+
+在内层 API 2 清单的 `scanInputExtensions` 声明 1–8 个小写扩展名，格式如 `["ncm"]`。可信入口导出 `prepareScanInputs({ paths }, signal)`。ECHO 在添加本地音乐文件夹、重新扫描及目录变更扫描时，按批传入符合扩展名和扫描忽略规则的普通文件路径。插件可在源文件旁生成 ECHO 可识别的音频，并返回 `{ outputs, failed }`。`outputs` 填写成功生成的绝对路径，`failed` 是当前批次的失败数。插件按 `signal` 停止写入。宿主随后沿用普通音频索引流程。相同扩展名由一个已启用插件处理。
 
 ## 信号路径和本机曲库详情
 
@@ -47,6 +52,14 @@
 
 异步内容更新后，可用 `echo.ui.invalidatePage(panelId)` 通知当前面板重新加载。只可刷新本插件声明的原生面板。文本字段可使用 `placeholder` 和 `submit` 指定提示与回车动作。声明 `rhythmStage` 节点可在自定义布局内放置下文的音符轨道。
 
+当 `echo.ui.gridWindow` 可用时，单列列表可通过 `grid.window` 只发送一段定高行。`offset` 是 `items` 第一项的零基序号，`total` 是当前可滚动的行数，`itemHeight` 不含 `grid.gap`。将 `request.input` 设为对象，宿主接近已发送范围的边缘时会附上目标行号 `index`。受数据大小限制时，仍须让返回片段覆盖目标行。可继续使用 `grid.more` 请求远端下一批数据。留出视口两侧的预读行，同一列表续页或更新图片时沿用 `layout.key`，让宿主保留滚动位置。
+
+当 `echo.ui.rowContextMenu === true` 时，布局行可声明 [`contextMenu`](../README.md#行右键菜单)。菜单动作和该页按钮共用同一个处理器。
+
+通过 `echo.ui.liveFields` 查询即时提交能力，通过 `echo.ui.searchField` 查询原生搜索框能力。页面可将一个非密文文本字段设为 `search: true, live: true` 并提供 `submit`。主窗口的插件页支持 Ctrl+F（macOS 为 ⌘F）聚焦，以及用 Esc 或输入框内的清除按钮提交空查询。字段的 `value` 应返回当前已应用的查询。`echo.ui.sharedHeaderFields === true` 时，布局的 `header` 和 `scrolledHeader` 可以各放置同一字段一次，两个顶栏共用输入和焦点。
+
+使用原生面板时，可通过 `echo.ui.gridWindow === true` 等布尔值判断宿主是否支持某个交互。每个共享能力也可用完整名称查询，例如 `await echo.host.getFeatureAvailability('pages.choiceCommit')`。SDK 的 `node sdk.mjs capabilities` 在 `original.pageFeatures` 列出完整名称。交互字段和回调约定见[原生页面开发指南](../README.md)。
+
 登录窗口通过临时 Chromium 配置目录打开，支持 Chrome、Edge、Chromium 或 Brave。插件的可信入口可读取授权域名的页面和 JSON，宿主只向登录站点发送该站点的 Cookie。会话由系统凭据存储保存。镜像下载传 `credentials: "omit"`，下载的 OSZ 和导入回执保存在用户选定的目录。回执记录曲库曲目 ID、音频路径及其关联谱面路径。
 
 `WorkshopPage.rhythmPreview` 可显示与播放位置同步的音符轨道。传入本地曲目 ID、1–18 轨、200–5000 毫秒提前量及 Base64 编码的音符。每条音符由三个字段连续组成，分别为相对上一条音符的开始时间差（无符号 LEB128，起点为 0）、从零计数的轨道（单字节），以及持续时间（无符号 LEB128，点按为 0）。时间单位是毫秒，最多 120000 条，编码长度上限 850000 字符。原版包声明 `playback:read` 后使用宿主播放时钟。
@@ -59,7 +72,7 @@
 
 为同一个来源注册可选的 `detail(request)`。原生面板可在 `echo.sources.detailAvailable === true` 时使用动作 `method: "sources.openDetail"`，并在 `input` 填写 `{providerId, kind, id, title}`。 `kind` 取 `"artist"` 或 `"album"`，`id` 使用该来源的稳定唯一标识。动作只能打开当前插件注册的来源。
 
-宿主调用 `detail({kind, collectionId, section: "overview", signal})` 读取标题、封面及简介等资料。专辑可返回 `artists: [{id, title}]`，艺人可返回 `trackCount` 和 `albumCount`。艺人的专辑列表用 `section: "albums"`，按传入的 `page` 与 `pageSize` 返回 `{albums: [{id, title, coverUrl, year, trackCount}], hasMore}`。宿主使用同一个 `collectionId` 调用 `listCollection` 分页加载和播放曲目，曲目可以提供 `trackNumber` 和 `discNumber`。这些字段使用 [Workshop 类型](../starter/echo-workshop.d.ts)中的数据形状。原生插件的 `sources.registerProvider` 也可注册 `detail`，曲目由其 `browse` 回调提供，并可在清单要求 `sources.detail`。
+宿主调用 `detail({kind, collectionId, section: "overview", signal})` 读取标题、封面及简介等资料。专辑可返回 `artists: [{id, title}]`，艺人可返回 `trackCount` 和 `albumCount`。艺人的专辑列表用 `section: "albums"`，按传入的 `page` 与 `pageSize` 返回 `{albums: [{id, title, coverUrl, year, trackCount}], hasMore}`。宿主使用同一个 `collectionId` 调用 `listCollection` 分页加载和播放曲目，曲目可以提供 `trackNumber` 和 `discNumber`，也可用 `artistLinks: [{id, title}]` 和 `albumLink: {id, title}` 指向可由 `detail` 打开的艺人和专辑，播放栏据此跳转到来源详情；宿主忽略无效链接，不提供时显示纯文本。这些字段使用 [Workshop 类型](../starter/echo-workshop.d.ts)中的数据形状。原生插件的 `sources.registerProvider` 也可注册 `detail`，曲目由其 `browse` 回调提供，并可在清单要求 `sources.detail`。
 
 ### 在本地详情显示在线专辑
 

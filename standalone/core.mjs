@@ -1,5 +1,6 @@
 // Uses the native controller for Core discovery, peer checks, and zone routing.
 import { spawn } from 'node:child_process';
+import { catalogClient, transportShortcuts, queueShortcuts } from '../lib/catalog-client.mjs';
 import { provide } from './provider.mjs';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
@@ -225,6 +226,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
             playItem: (queueId, occurrenceId) => invoke('queue.playItem', { queueId, occurrenceId }),
             edit: (queueId, edit) => invoke('queue.edit', { queueId, edit }),
             editItem: (queueId, occurrenceId, edit) => invoke('queue.editItem', { queueId, occurrenceId, edit }),
+            ...queueShortcuts(invoke),
             submit: request => invoke('queue.submit', request),
             saved: {
                 list: () => invoke('queue.saved.list'),
@@ -249,6 +251,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
             setSpeed: (rate, mode) => invoke('playback.setSpeed', { rate, mode }),
             getSegmentLoop: () => invoke('playback.getSegmentLoop'),
             editSegmentLoop: (trackInstance, edit) => invoke('playback.editSegmentLoop', { trackInstance, edit }),
+            ...transportShortcuts(invoke),
             setMode: mode => invoke('playback.control', { action: 'setMode', mode }),
             seekBy: seconds => invoke('playback.control', { action: 'seekBy', seconds }),
             setShuffle: enabled => invoke('playback.control', { action: 'setShuffle', enabled }),
@@ -269,36 +272,20 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
                 play: id => invoke('playback.savedSegments.play', { id }),
             },
         },
-        library: {
-            query: (options = {}) => invoke('library.query', options),
-            track: catalogItem('library.track'),
-            summary: () => invoke('library.summary'),
-            album: id => invoke('library.album', { id }),
-            albumForTrack: id => invoke('library.albumForTrack', { id }),
-            relatedAlbums: catalogItem('library.relatedAlbums'),
-            albumVersions: catalogItem('library.albumVersions'),
-            similarLocalTracks: id => invoke('library.similarLocalTracks', { id }),
-            artist: id => invoke('library.artist', { id }),
-            artistByName: (name, source = 'Local') => invoke('library.artistByName', { name, source }),
-            artistCredits: (name, source = 'Local') => invoke('library.artistCredits', { name, source }),
-            albumCredits: catalogItem('library.albumCredits'),
-            trackArtistCredits: id => invoke('library.trackArtistCredits', { id }),
-            albums: (options = {}) => invoke('library.query', { ...options, category: 'Albums' }),
-            artists: (options = {}) => invoke('library.query', { ...options, category: 'Artists' }),
-            trackVersions: catalogItem('library.trackVersions'),
-            editTrackVersions: (id, revision, edit) => invoke('library.editTrackVersions', { id, revision, edit }),
-            linkedTracks: catalogItem('library.linkedTracks'),
-            searchTracks: (rules, page = {}) => invoke('library.searchTracks', { ...page, rules }),
-            playlistItems: (id, options = {}) => invoke('library.playlistItems', { ...options, id }),
-            findTrackInPlaylists: (trackId, options = {}) => invoke('library.findTrackInPlaylists', { ...options, trackId }),
-            appendPlaylistTracks: (id, trackIds, duplicates = 'ask') => invoke('library.appendPlaylistTracks', { id, trackIds, duplicates }),
-            transferPlaylistItems: (id, targetId, itemIds, mode = 'copy') => invoke('library.transferPlaylistItems', { id, targetId, itemIds, mode }),
-            playlistGroups: (options = {}) => invoke('library.playlistGroups', options),
-            playlistsInGroup: (groupId, options = {}) => invoke('library.playlistsInGroup', { ...options, groupId }),
-            editPlaylistGroup: change => invoke('library.editPlaylistGroup', change),
-            playlistRecovery: (page = 1) => invoke('library.playlistRecovery', { page }),
-            restorePlaylistRecovery: ({ kind, id }) => invoke('library.restorePlaylistRecovery', { kind, id }),
+        media: {
+            current: () => invoke('media.current'),
         },
+        home: {
+            overview: (source = 'Local') => invoke('home.overview', { source }),
+            activity: (source = 'Local') => invoke('home.activity', { source }),
+            daily: (source = 'Local') => invoke('home.daily', { source }),
+            sample: (source = 'Local') => invoke('home.sample', { source }),
+            recommendations: (source = 'Local') => invoke('home.recommendations', { source }),
+            sections: (options = {}) => invoke('home.sections', options),
+            year: (year, source = 'Local') => invoke('home.year', { year, source }),
+            excludeTrack: (id, source = 'Local') => invoke('home.excludeTrack', { id, source }),
+        },
+        library: catalogClient(invoke),
         audio: {
             vst3: { getStatus: () => invoke('audio.vst3.getStatus', {}) },
             canvas: {
@@ -323,6 +310,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
                 getStatus: () => invoke('audio.output.getStatus'),
                 listDevices: () => invoke('audio.output.listDevices'),
                 setOutput: change => invoke('audio.output.setOutput', change),
+                setComputeBackend: (stage, backend) => invoke('audio.output.setComputeBackend', { stage, backend }),
             },
         },
         artwork: {
@@ -337,6 +325,10 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
             review: (options = {}) => invoke('history.review', options),
         },
         lyrics: {
+            providers: () => invoke('lyrics.providers'),
+            search: (track, source) => invoke('lyrics.search', { track, source }),
+            applyProvider: (target, lyrics) => invoke('lyrics.applyProvider', { ...target, lyrics }),
+            editCurrent: (expectedSequence, edit) => invoke('lyrics.editCurrent', { ...edit, expectedSequence }),
             get: trackId => invoke('lyrics.readTrack', { trackId }),
             getCurrent: (expected = {}) => invoke('lyrics.getCurrent', expected),
             matchAmll: sequence => invoke('lyrics.matchAmll', { sequence }),

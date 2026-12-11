@@ -72,7 +72,7 @@ async function readPackage(path, schema) {
     const fields = schema.properties;
     const gpui = fields.gpui.properties;
     if (data?.type !== fields.type.const || data.schemaVersion !== fields.schemaVersion.const
-        || data.content?.kind !== fields.content.properties.kind.const || data.gpui?.protocol !== gpui.protocol.const) {
+        || !fields.content.properties.kind.enum.includes(data.content?.kind) || data.gpui?.protocol !== gpui.protocol.const) {
         throw new Error('Expected a native GPUI protocol 1 plugin manifest.');
     }
     if (!matches(data.id, fields.id.pattern)) {
@@ -97,7 +97,7 @@ async function readPackage(path, schema) {
         checkRequirements(data.gpui.requires, await capabilities());
     }
     const entry = await packageFile(root, join(root, data.gpui.entry));
-    return { root, entry, id: data.id, title: data.title, version: data.version };
+    return { root, entry, id: data.id, title: data.title, version: data.version, lyricsPermissions: data.gpui.lyricsViewPermissions };
 }
 
 function checkSyntax(entry) {

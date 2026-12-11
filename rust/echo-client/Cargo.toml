@@ -2,6 +2,10 @@
 name = "echo-client"
 version = "0.1.0"
 edition = "2024"
+build = "../../scripts/build-windows-helper.rs"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0.12"
 
 [dependencies]
 echo-protocol = { path = "../echo-protocol" }

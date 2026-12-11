@@ -80,15 +80,17 @@ export class ResultStore {
         if (!items.length) return;
         const records = items.map(item => Buffer.from(JSON.stringify(item)));
         const entries = Buffer.allocUnsafe(items.length * ENTRY_BYTES);
-        let end = this.end;
+        // Reserve the record range before writing so overlapping puts never share an offset.
+        const start = this.end;
+        let end = start;
         records.forEach((data, index) => {
             entries.writeBigUInt64LE(BigInt(end), index * ENTRY_BYTES);
             entries.writeUInt32LE(data.length, index * ENTRY_BYTES + 8);
             end += data.length;
         });
-        await writeAt(this.records, Buffer.concat(records, end - this.end), this.end);
-        await writeAt(this.index, entries, position * ENTRY_BYTES);
         this.end = end;
+        await writeAt(this.records, Buffer.concat(records, end - start), start);
+        await writeAt(this.index, entries, position * ENTRY_BYTES);
     }
 
     async range(start, count) {

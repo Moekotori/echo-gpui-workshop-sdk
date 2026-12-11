@@ -48,6 +48,12 @@ interface TrustedMethods {
     'mediaImport.cancel': [void, MediaImportState];
 }
 
+/** Trusted export for packages declaring scanInputExtensions and library:scan-preprocess. */
+export type OriginalScanInputPreprocessor = (
+    input: { paths: readonly string[] },
+    signal: AbortSignal,
+) => Awaitable<{ outputs: string[]; failed: number }>;
+
 export interface OriginalTrustedContext {
     pluginId: string;
     pluginName: string;
@@ -193,7 +199,8 @@ export interface OriginalEcho {
         cancelCollection(): Promise<SourceCollectionPlayback>;
         collectionStatus(): Promise<SourceCollectionPlayback>;
     };
-    lyrics: {
+    lyrics: Pick<WorkshopContext['lyrics'], 'providers' | 'search' | 'applyProvider' | 'editCurrent' | 'get' | 'applyCustom' | 'setOffset' | 'setCurrentOffset' | 'markInstrumental'> & {
+        clearCache: WorkshopContext['lyrics']['clearOverride'];
         registerProvider(id: string, descriptor: { title: string }, handler: (
             input: { track: OriginalTrackContext & { source?: string; sourceId?: string }; lookup: { exact?: boolean; timeoutMs?: number } },
             context: { providerId: string; signal: AbortSignal },
@@ -219,7 +226,8 @@ export interface OriginalEcho {
         registerProvider(id: string, descriptor: { title: string }, lookup: (request: { entity: 'artist' | 'album'; name: string; artist?: string; year?: number; force?: boolean }, context: { signal: AbortSignal }) => Awaitable<Json>): void;
         lookup(id: string, request: { entity: 'artist' | 'album'; name: string; artist?: string; year?: number; force?: boolean }, options?: { signal?: AbortSignal }): Promise<Json>;
     };
-    home: {
+    media: WorkshopContext['media'];
+    home: WorkshopContext['home'] & {
         getHistory(query?: OriginalHistoryQuery & { page?: number; pageSize?: number }): Promise<{ page: number; pageSize: number; total: number; items: OriginalHistoryRow[] }>;
         getStats(query?: OriginalHistoryQuery): Promise<{
             generatedAt: string;
@@ -241,6 +249,38 @@ export interface OriginalEcho {
         request(options: { url: string; approveHost: true }): Promise<null>;
     };
     ui: {
+        /** Whether native grid layouts can send a fixed-height slice of a long list. */
+        readonly gridWindow?: true;
+        /** Whether secondary row actions support icon and labelled button appearances. */
+        readonly hoverActionAppearance?: true;
+        /** Whether a native row can declare a contextMenu. */
+        readonly rowContextMenu?: true;
+        readonly liveFields?: true;
+        readonly searchField?: true;
+        readonly sharedHeaderFields?: true;
+        readonly fieldSubmit?: true;
+        readonly fieldControls?: true;
+        readonly choiceCommit?: true;
+        readonly escape?: true;
+        readonly scrolledHeader?: true;
+        readonly footer?: true;
+        readonly popover?: true;
+        readonly gridMore?: true;
+        readonly fullRow?: true;
+        readonly pageLink?: true;
+        readonly trackActivation?: true;
+        readonly overlay?: true;
+        readonly hoverSwap?: true;
+        readonly playingIndicator?: true;
+        readonly retainImages?: true;
+        readonly rangeRail?: true;
+        readonly rangeKeyboardStep?: true;
+        readonly keyedTransition?: true;
+        readonly enterTransition?: true;
+        readonly animatedTransform?: true;
+        readonly progress?: true;
+        readonly progressStyles?: true;
+        readonly canvas?: true;
         /** Request a refresh of an active declared native panel. */
         invalidatePage(id: string): void;
         openPanel(id: string): Promise<void>;
@@ -255,7 +295,7 @@ export interface OriginalEcho {
         seek(positionSeconds: number): Promise<unknown>;
     };
     /** GPUI compatibility extensions. Discover availability via host.getCapabilities(). */
-    library: {
+    library: Pick<WorkshopContext['library'], 'listeningMix' | 'searchLyricLines' | 'folderRoots' | 'folderChildren' | 'setAlbumRating'> & {
         getArtistArtwork(id: string): Promise<WorkshopArtwork | null>;
         getTrackVersions(id: string): Promise<TrackVersions>;
         getLinkedTracks(id: string): Promise<VersionTrack[]>;
@@ -263,6 +303,7 @@ export interface OriginalEcho {
     audio: {
         output: {
             getSignalPath(): Promise<AudioSignalPath>;
+            setComputeBackend: WorkshopContext['audio']['output']['setComputeBackend'];
             onSignalPathChanged(listener: (path: AudioSignalPath) => Awaitable<void>): () => void;
         };
     };

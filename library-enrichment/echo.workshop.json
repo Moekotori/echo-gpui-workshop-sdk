@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "community.library-enrichment",
   "title": "元数据补全",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "content": { "kind": "plugin-package" },
   "gpui": {
     "protocol": 1,

@@ -1,6 +1,14 @@
 import { scoreCandidate } from './matching.mjs';
 
-const agent = 'ECHO-Metadata-Enrichment/1.6 (https://github.com/Moekotori/echo-gpui)';
+const agent = 'ECHO-Metadata-Enrichment/1.7 (https://github.com/Moekotori/echo-gpui)';
+const SEARCH_CACHE = 256;
+// One quiet retry rides out dropped connections and brief server errors.
+const RETRIES = 1;
+const RETRY_MS = 700;
+// A source that keeps failing rests instead of taking request slots from the others.
+const TRIP_AFTER = 4;
+const REST_MS = 20_000;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const netease = 'https://music.163.com/';
 const qq = 'https://y.qq.com/';
 const tagFields = new Set(['Title', 'Artist', 'Album', 'AlbumArtist', 'Genre', 'Year', 'Track', 'Disc']);
@@ -35,24 +43,93 @@ function decodeLyric(value) {
     });
 }
 
+// Requests in flight per source: enough to keep the pipe full without
+// tripping a service's burst limits.
+const SOURCE_CONCURRENCY = 6;
+
+function limiter(max) {
+    let active = 0;
+    const queue = [];
+    return async work => {
+        while (active >= max) await new Promise(resolve => queue.push(resolve));
+        active++;
+        try { return await work(); }
+        finally {
+            active--;
+            queue.shift()?.();
+        }
+    };
+}
+
 function asCandidate(source, identity, tags, assets = {}) {
     const title = tags.Title;
     const artist = tags.Artist.join(' / ');
     return { source, identity, title, artist, artists: tags.Artist, album: tags.Album, tags, ...assets };
 }
 
-export function createProviders(network) {
-    async function request(endpoint, referer, body) {
+export class Cancelled extends Error {
+    constructor() { super('已取消'); this.cancelled = true; }
+}
+
+// `slots` matches the host's request limit, so a request that holds a slot is sent right away.
+// Queuing in the host instead would let cancelled work run and rate-limited requests bunch up.
+export function createProviders(network, slots = 4) {
+    let active = 0;
+    const waiting = [];
+    async function slot(cancelled) {
+        while (active >= slots) await new Promise(resolve => waiting.push(resolve));
+        if (cancelled?.()) {
+            waiting.shift()?.();
+            throw new Cancelled();
+        }
+        active++;
+    }
+    function release() {
+        active--;
+        waiting.shift()?.();
+    }
+
+    // MusicBrainz allows one request per second, measured when requests leave, not when they queue.
+    let nextMusicBrainzRequest = 0;
+    async function spacedSlot(cancelled) {
+        for (;;) {
+            const wait = nextMusicBrainzRequest - Date.now();
+            if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+            await slot(cancelled);
+            if (Date.now() >= nextMusicBrainzRequest) {
+                nextMusicBrainzRequest = Date.now() + 1100;
+                return;
+            }
+            release();
+        }
+    }
+
+    async function request(endpoint, referer, body, cancelled, spaced = false) {
         const headers = { Accept: 'application/json', 'User-Agent': agent };
         if (referer) headers.Referer = referer;
         if (body) headers['Content-Type'] = 'application/json';
-        const response = await network.request(endpoint, { headers, ...(body ? { body: JSON.stringify(body) } : {}) });
-        if (response.status !== 200) {
-            const error = new Error('HTTP ' + response.status);
-            error.status = response.status;
-            throw error;
+        const init = { headers, ...(body ? { body: JSON.stringify(body) } : {}) };
+        for (let attempt = 0; ; attempt++) {
+            await (spaced ? spacedSlot : slot)(cancelled);
+            let response, failure;
+            try { response = await network.request(endpoint, init); }
+            catch (error) { failure = error; }
+            finally { release(); }
+            // MusicBrainz uses 503 for its rate limit, so that one is not retried here.
+            const transient = failure || (response.status >= 500 && response.status !== 503);
+            if (transient && attempt < RETRIES && !cancelled?.()) {
+                await pause(RETRY_MS);
+                continue;
+            }
+            if (failure) throw failure;
+            if (response.status !== 200) {
+                const error = new Error('HTTP ' + response.status);
+                error.status = response.status;
+                throw error;
+            }
+            try { return JSON.parse(response.body); }
+            catch { throw new Error('返回的数据无法解析'); }
         }
-        return JSON.parse(response.body);
     }
 
     const lyrics = {
@@ -91,12 +168,11 @@ export function createProviders(network) {
         },
     };
 
-    let nextMusicBrainzRequest = 0;
     const sources = [
-        async query => {
+        async (query, cancelled) => {
             const payload = await request(url(netease + 'api/cloudsearch/pc', {
                 type: '1', s: query.term, limit: '12', offset: '0',
-            }), netease);
+            }), netease, null, cancelled);
             if (payload.code !== 200) throw new Error('服务暂不可用');
             return (payload.result?.songs ?? []).filter(song => validId(song.id)).map(song => {
                 const album = song.al ?? song.album ?? {};
@@ -110,13 +186,13 @@ export function createProviders(network) {
                 });
             });
         },
-        async query => {
+        async (query, cancelled) => {
             const payload = await request('https://u.y.qq.com/cgi-bin/musicu.fcg', qq, {
                 comm: { ct: 11, cv: '1003006', v: '1003006', tmeAppID: 'qqmusiclight', uin: '0' },
                 req_1: { module: 'music.search.SearchCgiService', method: 'DoSearchForQQMusicLite',
                     param: { query: query.term.slice(0, 60), remoteplace: 'search.android.keyboard',
                         page_num: 1, num_per_page: 12, search_type: 7 } },
-            });
+            }, cancelled);
             if (payload.req_1?.code !== 0) throw new Error('服务暂不可用');
             const body = payload.req_1?.data?.body;
             return (body?.item_song ?? body?.song?.list ?? []).filter(song => validId(song.mid)).map(song => {
@@ -132,17 +208,13 @@ export function createProviders(network) {
                 });
             });
         },
-        async query => {
-            const now = Date.now();
-            const slot = Math.max(now, nextMusicBrainzRequest);
-            nextMusicBrainzRequest = slot + 1100;
-            if (slot > now) await new Promise(resolve => setTimeout(resolve, slot - now));
+        async (query, cancelled) => {
             const quote = value => '"' + value.replace(/["\\]/g, '\\$&') + '"';
             const clauses = [`recording:${quote(query.title)}`];
             if (query.artist) clauses.push(`artist:${quote(query.artist)}`);
             const payload = await request(url('https://musicbrainz.org/ws/2/recording/', {
                 query: clauses.join(' AND '), fmt: 'json', limit: '8',
-            }));
+            }), null, null, cancelled, true);
             return (payload.recordings ?? []).flatMap(song => {
                 const releases = (song.releases ?? []).filter(release => release.status === 'Official');
                 const chosen = releases.sort((a, b) => Number(name(b.title) === name(query.album))
@@ -162,10 +234,10 @@ export function createProviders(network) {
                 });
             });
         },
-        async query => {
+        async (query, cancelled) => {
             const payload = await request(url('https://itunes.apple.com/search', {
                 term: query.term, media: 'music', entity: 'song', limit: '12',
-            }));
+            }), null, null, cancelled);
             // Store artwork is promotional content. Use catalog fields here.
             return (payload.results ?? []).filter(song => song.kind === 'song').map(song =>
                 asCandidate(titles[3], String(song.trackId), {
@@ -173,10 +245,10 @@ export function createProviders(network) {
                     Track: song.trackNumber, Disc: song.discNumber, Year: year(song.releaseDate), Genre: text(song.primaryGenreName),
                 }, { duration: Number(song.trackTimeMillis) / 1000 }));
         },
-        async query => {
+        async (query, cancelled) => {
             const params = { track_name: query.title };
             if (query.artist) params.artist_name = query.artist;
-            const rows = await request(url('https://lrclib.net/api/search', params));
+            const rows = await request(url('https://lrclib.net/api/search', params), null, null, cancelled);
             return rows.filter(song => /^\d+$/.test(String(song.id)) && (song.instrumental || song.syncedLyrics || song.plainLyrics))
                 .map(song => asCandidate(titles[4], String(song.id), {
                     Title: text(song.trackName), Artist: [text(song.artistName)].filter(Boolean), Album: text(song.albumName),
@@ -187,16 +259,84 @@ export function createProviders(network) {
     const capabilities = [
         ['cover', 'lyrics', 'tags'], ['cover', 'lyrics', 'tags'], ['cover', 'tags'], ['tags'], ['lyrics'],
     ];
-    const providers = sources.map((search, index) => {
+    const fields = [
+        ['Title', 'Artist', 'Album', 'Track'],
+        ['Title', 'Artist', 'Album', 'Track', 'Disc', 'Year'],
+        ['Title', 'Artist', 'Album', 'AlbumArtist', 'Year', 'Track', 'Disc'],
+        ['Title', 'Artist', 'Album', 'Track', 'Disc', 'Year', 'Genre'],
+        [],
+    ];
+    // Search rows do not depend on the missing kind, so switching kinds or resuming a batch reuses them.
+    const sourceLimits = sources.map(() => limiter(SOURCE_CONCURRENCY));
+    const searches = new Map();
+    function cachedSearch(index, query, cancelled) {
+        const key = [index, query.title, query.artist, query.album].join('\u0000');
+        const cached = searches.get(key);
+        if (cached) {
+            searches.delete(key);
+            searches.set(key, cached);
+            // A search started by a cancelled job may still settle as cancelled; run it again for this one.
+            return cached.catch(error => error?.cancelled && !cancelled?.()
+                ? cachedSearch(index, query, cancelled) : Promise.reject(error));
+        }
+        const pending = sourceLimits[index](() => sources[index](query, cancelled));
+        searches.set(key, pending);
+        if (searches.size > SEARCH_CACHE) searches.delete(searches.keys().next().value);
+        pending.catch(() => { if (searches.get(key) === pending) searches.delete(key); });
+        return pending;
+    }
+
+    // Album artist, year and front cover belong to the release. Once one track of an album found
+    // its MusicBrainz release, the album's other tracks reuse it instead of waiting for the rate limit.
+    const releases = new Map();
+    const albumKey = (album, artist) => name(album) && name(artist) ? name(album) + '\u0000' + name(artist) : null;
+    function sharedRelease(row, track) {
+        return { ...row, title: track.title, duration: NaN, sharedAlbum: true,
+            tags: { Title: track.title, Artist: row.tags.Artist, Album: row.tags.Album,
+                AlbumArtist: row.tags.AlbumArtist, Year: row.tags.Year } };
+    }
+
+    const providers = sources.map((_, index) => {
         let retryAt = 0;
-        async function lookup(track, query, kinds, scope) {
-            if (Date.now() < retryAt) throw new Error('来源限流，稍后恢复');
+        let resting = '';
+        let failures = 0;
+        async function lookup(track, query, kinds, scope, cancelled, { albumOnly = false } = {}) {
+            if (Date.now() < retryAt) throw new Error(resting);
+            const key = index === 2 ? albumKey(track.album, query.artist) : null;
+            const shared = albumOnly && key ? await releases.get(key) : null;
             let rows;
-            try {
-                rows = await search({ ...query, album: track.album, term: [query.title, query.artist].filter(Boolean).join(' ') });
-            } catch (error) {
-                if (error.status === 429) retryAt = Date.now() + 30_000;
-                throw error;
+            if (shared) rows = [sharedRelease(shared, track)];
+            else {
+                let settle = null;
+                if (key && !releases.has(key)) {
+                    releases.set(key, new Promise(resolve => { settle = resolve; }));
+                    if (releases.size > SEARCH_CACHE) releases.delete(releases.keys().next().value);
+                }
+                try {
+                    rows = await cachedSearch(index, {
+                        ...query, album: track.album, term: [query.title, query.artist].filter(Boolean).join(' '),
+                    }, cancelled);
+                } catch (error) {
+                    if (settle) {
+                        settle(null);
+                        releases.delete(key);
+                    }
+                    if (!error?.cancelled) {
+                        failures++;
+                        // MusicBrainz answers 503 when a client exceeds its rate.
+                        if (error.status === 429 || error.status === 503) {
+                            retryAt = Date.now() + 30_000;
+                            resting = '来源限流，稍后恢复';
+                        } else if (failures >= TRIP_AFTER) {
+                            retryAt = Date.now() + REST_MS;
+                            resting = '来源连续失败，稍后自动重试';
+                            failures = 0;
+                        }
+                    }
+                    throw error;
+                }
+                failures = 0;
+                settle?.(rows.find(row => name(row.album) === name(track.album) && entries(row.tags.AlbumArtist).length) ?? null);
             }
             const local = { ...track, ...query };
             const provides = {
@@ -219,9 +359,14 @@ export function createProviders(network) {
                 return [kind, matches];
             }));
         }
-        return { title: titles[index], kinds: capabilities[index], lookup };
+        // MusicBrainz is rate limited and iTunes only adds tags. Batches ask them for what the
+        // Chinese catalogs left uncertain; picking by source order would rarely reach them anyway.
+        return { title: titles[index], kinds: capabilities[index], fields: fields[index],
+            deferred: index === 2 || index === 3, lookup };
     });
-    return { providers, readLyrics: candidate => lyrics[candidate.lyricSource](candidate.identity) };
+    const lyricLimits = Object.fromEntries(Object.keys(lyrics).map(source => [source, limiter(SOURCE_CONCURRENCY)]));
+    return { providers, readLyrics: (candidate, cancelled) =>
+        lyricLimits[candidate.lyricSource](() => lyrics[candidate.lyricSource](candidate.identity, cancelled)) };
 }
 
 export function entries(value) {

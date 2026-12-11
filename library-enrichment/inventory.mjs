@@ -1,6 +1,8 @@
 import { entries } from './providers.mjs';
 
-export const PAGE_SIZE = 12;
+export const PAGE_SIZE = 20;
+/** Candidates at or above this score are written without review when auto-apply is on. */
+export const AUTO_SCORE = 70;
 export const TITLE = '元数据补全';
 export const KINDS = ['tags', 'cover', 'lyrics'];
 export const TAGS = {
@@ -57,9 +59,22 @@ export function defaultQuery(track) {
         artist: /^unknown( artist)?$/i.test(track.artist.trim()) ? '' : track.artist.trim().slice(0, 256) };
 }
 
-export function fieldsFor(track, candidate, scope) {
+// Older hosts check every kind; drop what this scan was not asked to look at.
+export function maskTrack(track, kinds) {
+    if (KINDS.every(kind => kinds.has(kind))) return track;
+    return { ...track,
+        missingTags: kinds.has('tags') ? track.missingTags : [],
+        missingCover: kinds.has('cover') && track.missingCover,
+        missingLyrics: kinds.has('lyrics') && track.missingLyrics };
+}
+
+export function wantedFields(track, scope) {
     return track.missingTags.filter(field => !track.pendingTags?.includes(field)
-        && (!Object.hasOwn(TAGS, scope ?? '') || field === scope))
+        && (!Object.hasOwn(TAGS, scope ?? '') || field === scope));
+}
+
+export function fieldsFor(track, candidate, scope) {
+    return wantedFields(track, scope)
         .map(field => [field, entries(candidate.tags[field])
             .map(value => field === 'Track' || field === 'Disc' ? value.split('/')[0].trim() : value)
             .filter(value => {

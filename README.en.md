@@ -12,7 +12,17 @@ SDK files under the [MIT license](LICENSE).
 
 Run `node sdk.mjs init my-shelf community.my-shelf --template cover-browser`. Open its manifest from Plugins → Create → Run development package. The [example](cover-browser/plugin.mjs) reads local playlists, filters them, renders bundled sleeve artwork, opens track details, and plays the selected track. For a fixture-backed check, run `node sdk.mjs preview my-shelf --action page.action.open`.
 
-Declare `pages.layout` in `gpui.requires.features`. Return a `WorkshopPage` with a `layout.body` node and an optional virtualized `layout.grid`. Compose rows, columns, styled text, images, fields, buttons, pressable groups, dividers and links to registered pages. Put field definitions in `fields` and reference each field once by ID. Change `layout.key` when navigating to a new view to reset scrolling. Omitting `layout` uses the existing form renderer.
+Declare `pages.layout` in `gpui.requires.features`. Return a `WorkshopPage` with a `layout.body` node and an optional virtualized `layout.grid`. Compose rows, columns, styled text, images, fields, buttons, pressable groups, dividers and links to registered pages. Put field definitions in `fields` and reference each rendered field by ID. Change `layout.key` when navigating to a new view to reset scrolling. Omitting `layout` uses the existing form renderer.
+
+Discover the search and header features with `host.describe` or declare them in `gpui.requires.features`.
+
+- `pages.liveFields` submits a `live: true` text field through its `submit` action after committed input pauses. The editor keeps its text and focus during refreshes.
+- `pages.searchField` gives one non-secret live text field per page a native search appearance and a clear button. In main-window plugin pages, Ctrl+F (⌘F on macOS) focuses the field and Escape clears it. Return the applied query in the field's `value`.
+- `pages.sharedHeaderFields` allows one placement of a field in each of `layout.header` and `layout.scrolledHeader`. Both placements share the same editor and focus.
+
+Both package formats can discover field submission and controls, Escape, compact headers, footers, popovers, page links, grid pagination and windowing, track activation, hover actions, row menus and visual feedback. Run `node sdk.mjs capabilities` and read `original.pageFeatures` for the full list of shared IDs. Native packages can require these IDs. Original GPUI panels can also test the corresponding flag, for example `echo.ui.gridWindow === true`.
+
+With `pages.choiceCommit`, set `control: { kind: 'choice', options, commit: { method: 'page.action.sort' } }` to submit on a selection change. The action receives the updated form in `fields` and its declared input in `data`. Omit `commit` for a form with a separate Apply button. Offline preview can invoke these commits, nested buttons, row-menu commands and grid requests. A grid window request uses its current offset as the default index. Pass a complete payload with `--input` to target another index.
 
 For a separate desktop window, declare `pages.window` and register a page with `{ title: 'Queue', window: { width: 560, height: 460 } }`. Link to it with a `pageLink` using its registered ID. Opening the same page again focuses its window. Each window owns its fields and scroll position and shares the authorized plugin process. Open and action callbacks receive the page ID as `windowId`, or `null` for main-window pages. Use `pages.invalidate(id)` to refresh a single page. Disabling the plugin closes its windows. The cover browser includes a queue window. Try `node sdk.mjs preview my-shelf --page queue --action page.action.toggle` with the offline fixture.
 
@@ -38,7 +48,7 @@ node sdk.mjs preview mv-source --mv catalog --track '{"title":"Flower","artist":
 
 ### Stateful MV providers
 
-Declare `gpui.requires.features: ["mv.session"]` and use `ctx.mv.registerSessionProvider(id, descriptor, handlers)` for providers that manage authentication, background matching, or stream renewal. The host calls `observe` and polls `status` while the MV stage is active. Implement search and selection in the plugin, respect the request signal, and use `ctx.credentials` for session storage. Publish a final HTTPS stream with the returned `streams.publish({trackId, url, headers?})`, then return that relay URL in the video status for the same track. Expose QR sign-in controls by providing login, closeLogin and logout callbacks. Additional capabilities include link loading, external search, quality selection, exclusions and recovery. See the [public types](starter/echo-workshop.d.ts).
+Declare `gpui.requires.features: ["mv.session"]` and use `ctx.mv.registerSessionProvider(id, descriptor, handlers)` for providers that manage authentication, background matching, or stream renewal. The host calls `observe` and polls `status` while the MV stage is active. Implement search and selection in the plugin, respect the request signal, and use `ctx.credentials` for session storage. Publish a final HTTPS stream with the returned `streams.publish({trackId, url, headers?})`, then return that relay URL in the video status for the same track. Expose QR sign-in controls by providing login, closeLogin and logout callbacks. Additional capabilities include link loading, external search, quality selection, exclusions and recovery. Hosts with `mv.alignment` line the video up with the song by sound: pass the same video's HTTPS audio track as `audio` to `publish` and the host reads its opening to find the start; it is never played. Each song and video is aligned once, and a video the user offset by hand or that has a non-zero `startSeconds` is left as it is. With a `prepare` callback the host asks the source to match the next song while the current one ends, so it is aligned before it plays. Requests to a plugin run one at a time, so `prepare` answers at once: `{pending: true}` while matching runs in the background, then `{sourceLabel, page, audio}`, or `null` when there is nothing to align. `sourceLabel` and `page` must match what `publish` reports once the song plays. Older hosts ignore both. See the [public types](starter/echo-workshop.d.ts).
 
 Set `descriptor.rememberSelection: true` when `select` saves the user’s preferred result for the current track. Return its identifier in `automatic.preferredCandidateId`. The host exposes the preference action for every result, including the one already playing. The provider restores the saved result and preserves it when refreshing matches.
 
@@ -73,9 +83,12 @@ Add `"playerBar.layout"` to `gpui.requires.features` and call `playerBar.registe
 
 Items appear left to right. Use objects such as `{ type: 'track' }` for `track`, `previous`, `playPause`, `next`, `seek`, `like`, `lyrics`, `queue`, `volume`, `connect` or `spacer`. Include `playPause` and place each control or action at most once. Each plugin can register up to 4 layouts of 12 items each. For top-edge progress styles, `seek` places the time readout and keeps the slider along the top of the bar.
 
+- **Flexible spacers.** Declare `playerBar.layout.multipleSpacers` to place multiple `{ type: 'spacer' }` items in `items`. The spacers have equal widths and each counts toward the 12-item limit.
+- **Independent groups.** Declare `playerBar.layout.groups` and pass `groups: { left, center, right }` in place of `items`. Equal side regions keep the middle group centered in the available bar. The 12-item limit covers all three groups. When supporting older hosts, check `features` from `host.describe` before registering these layouts.
+
 Use `{ type: 'action', id: 'my-action' }` to place a player-bar action registered by the same plugin. Its optional `icon` can be `listMusic`, `bookmark`, `heart`, `radio`, `clock` or `star`. Set `layoutOnly: true` to show it only in layouts that reference it. The host restores the selected layout from an approved installed plugin at startup and falls back to the built-in layout when space is limited or the plugin is unavailable. Lyrics, mini players and big-screen modes have their own bars.
 
-Import the [Studio example](player-bar/plugin.mjs), or run `node sdk.mjs preview player-bar --player-layout studio` to inspect its registered layout and `--player-action now-playing` to try its callback.
+Import the [Studio example](player-bar/plugin.mjs), or run `node sdk.mjs preview player-bar --player-layout studio` to inspect the original layout. Use `--player-layout spaced` for two spacers, `--player-layout centered` for the independent groups, or `--player-action now-playing` to try the callback.
 
 ### Custom lyrics player bars
 
@@ -110,6 +123,8 @@ Use `audio.getSignalPath()` to display the current input format, output, DSP sta
 ## Custom pages and actions
 
 Call `context.pages.register(id, { title }, open)` during activation to add a sidebar page. Selecting it opens the returned native UI in the main content area. Register each page with its own ID so users can switch between pages and revisit them with Back and Forward.
+
+With `pages.sidebarVisibility`, set `sidebar: false` for a page opened from plugin management or through a `pageLink`. Main lyrics, desktop lyrics, companion lyrics, and lyrics settings pages stay off the sidebar by default. Set `sidebar: true` to give one of these pages a sidebar shortcut.
 
 Call `context.pages.registerAction(id, ({ fields, data, signal }) => ...)` during activation. Use the returned method on header buttons (`headerActions`), page buttons, row actions or a field commit. Fields are submitted as strings. Return a new page to update the view. Persist changes with `context.storage`. Existing `handle` methods keep working.
 
@@ -152,21 +167,23 @@ For playback with the desktop closed, run `echo-server --local-core --database /
 
 ## Native lyrics pages
 
-Declare `pages.lyricsView` in `gpui.requires.features` and register a page with `pages.register(id, { title, presentation: 'lyrics-view' }, open)`. Open it from Plugins to mount a `WorkshopPage` or declarative `layout` in the lyrics stage. The host keeps its transport and close button. Escape restores the built-in lyric view, and F5 toggles fullscreen. The `lyricsView` callback argument describes the usable content size, reserved insets, fullscreen and focus state, and the page invalidation interval.
+Declare `pages.lyricsView` in `gpui.requires.features` and register a page with `pages.register(id, { title, presentation: 'lyrics-view' }, open)`. Open it from Plugins to mount a `WorkshopPage` or declarative `layout` in the lyrics stage. The host keeps its transport and back button. Escape returns to the previous workspace page, and F5 toggles fullscreen. The `lyricsView` callback argument describes the usable content size, reserved insets, fullscreen and focus state, and the page invalidation interval.
 
 When the host advertises `pages.lyricsFullBleed`, a main lyrics page can register `fullBleed: { background: '#f2efe7', ownsTransport: true }`. The background color or `layout.backgroundImage` fills the window, and layout insets are removed. The close button and window controls remain available. Set `ownsTransport` to `true` when the page provides its own playback controls. To support older hosts, check `host.describe` before passing `fullBleed`.
 
 Register `lyricsStyle: true` on a main lyrics page with `pages.lyricsStyles` to make it selectable in the gallery. A full-bleed page with its own transport is included by default. Use `lyricsStyle: false` to opt out. ECHO remembers the selection and restores an approved plugin when the lyrics page reopens. Picking a built-in style, applying an appearance preset with a built-in style, or disabling the selected plugin clears the Workshop choice.
 
-For a custom renderer, declare `pages.lyricsFrames` and provide `renderFrames({ lyricsView, signal, publish })` on a main or desktop lyrics page. Return `{ type: 'lyricsFrames' }` as the layout body. Await each `publish(width, height, bgra)` before reusing its tightly packed premultiplied BGRA bytes. The maximum is 3840 pixels on either side and 3840 × 2160 total pixels. The callback receives the full drawing area plus the reserved control insets. ECHO aborts the old callback when the page closes, becomes hidden, or the viewport changes. The SDK preview and `--workshop test` both check the first frame.
+For a custom renderer, declare `pages.lyricsFrames` and provide `renderFrames({ lyricsView, signal, publish })` on a main, desktop, or companion lyrics page. Return `{ type: 'lyricsFrames' }` as the layout body. Await each `publish(width, height, bgra)` before reusing its tightly packed top-down BGRA bytes with straight alpha by default. The maximum is 3840 pixels on either side and 3840 × 2160 total pixels. The callback receives the full drawing area plus the reserved control insets. ECHO aborts the old callback when the page closes, becomes hidden, or the viewport changes. The SDK preview and `--workshop test` both check the first frame.
 
 For a transparent main lyrics frame over the selected ECHO lyrics background, declare `pages.lyricsFrameBackdrop` and set `hostBackdrop: true` on the frame node. The frame callback receives `lyricsView.hostBackdrop` and `appearance.lyricsInk`. `artwork.onCurrentChanged` reports source changes while playing or paused, and `artwork.current(sequence)` reads the corresponding cover. For offline analysis of the current track, declare `audio:analysis-input` and `audio.canvas.analysisInput`. The command returns an authorized local or cached file, its decoder and source range, or `null` when the source is unavailable.
 
-- Subscribe to `lyrics.onChanged` for a current lyrics revision and subsequent changes. Pass the revision and, when available, the sequence to `lyrics.getCurrent` to fetch the matching document. `lyrics-changed` indicates that a track or revision changed during the request.
+- Subscribe to `lyrics.onChanged` for a current lyrics revision and subsequent changes. Pass the revision and, when available, the sequence to `lyrics.getCurrent` to fetch the matching document. When the library has no lyrics, this call can return an unsaved match from the current playback. `lyrics-changed` indicates that a track or revision changed during the request.
 - Use `playback.getClock()` for a timestamped position and `playback.onClock()` for changed clock samples at up to 20 Hz. Reset interpolation when playback pauses or the track sequence or seek generation changes. Invalidate the page only when its visible content changes.
 - `artwork.getPalette(sequence)` returns the current cover's average RGB. `artwork.current(sequence)` and `artwork.track(id, source)` return thumbnails. The normal queue, history, library, signal path, and private storage APIs are available to native plugins.
 - A native lyrics page action can use `{ label: 'Copy lyrics', method: 'lyricsView.copyText', input: text }` to copy up to 32 KiB of plain text when activated by the user.
-- Buttons can use `lyricsView.setFullscreen` with a boolean `input`, `lyricsView.back` to restore the built-in lyrics view, and `lyricsView.openDsp` to open the host DSP workbench.
+- `pages.animatedTransform` enables an `animatedTransform` node with a stable `id`, horizontal offset `x`, `opacity`, `durationMs`, and a child `node`. The host interpolates on its frame clock, retargets from the current position, and snaps to the destination with reduced motion.
+- Hosts with `pages.lyricsView.surfaceId` provide an opaque mount ID in `lyricsView.surfaceId`. It survives refreshes and resizes and changes when the page reopens. Use it to reset transient menus and scroll transitions.
+- Buttons can use `lyricsView.setFullscreen` with a boolean `input`, `lyricsView.back` to return to the previous workspace page, or to the styles list from inline settings, and `lyricsView.openDsp` to open the host DSP workbench. On hosts with `pages.lyricsStyles.open`, a main lyrics page can use `lyricsView.openStyles` to open the host style gallery.
 
 Declare the permissions you use in `gpui.lyricsViewPermissions` and include the desktop permissions in the page descriptor. `clipboard:write`, `window:fullscreen`, `audio:dsp-ui` and `lyrics:import` enable the corresponding buttons. The `lyricsView.importLyrics` action opens a host file picker for the current track. `ui:system-fonts` adds font family names to the layout callback. Layout also includes lyrics preferences, theme colors and visibility. Set `transparent: true` to layer the page over the host lyrics background or MV.
 
@@ -180,6 +197,7 @@ Run `node sdk.mjs preview lyrics-view` to try the example with offline data.
 
 ### Custom transport in lyrics styles
 
+- On hosts with `pages.enterTransition`, wrap the transport in `{ type: 'enterTransition', node, enter }` for a one-time fade and vertical offset. Refreshes at the same layout position carry on the current animation. With Reduce Motion enabled, the host shows the controls immediately.
 - `playback.getTransport()` captures `{ state, clock }` together. Use `canToggle`, `showPause`, `canPrevious`, `canNext`, and `canSeek` to render controls for the current source. `playback.onTransportChanged()` supplies the initial state and changes to playback, seeks, or the queue. Use `playback.onClock()` for animated timing.
 - Pass the rendered `clock.trackSequence` to `playback.seekTrack(sequence, seconds)` or `seekTrackBy(sequence, deltaSeconds)`. The host rejects a seek when the song has changed. A lyric line's target is `Math.max(0, (line.timeMs - document.offsetMs) / 1000)`.
 - `queue.getWindow({ queueId: state.queueId, sequence, before: 2, after: 5 })` loads up to 16 rows on either side of the current item. `currentIndex`, `previousIndex`, and `nextIndex` are zero-based queue indices. In shuffle mode, the next index can be outside the window. Fetch it with `queue.get` using the same queue ID. Refresh after a track or queue change.
@@ -197,7 +215,16 @@ Declare `pages.lyricsStage` and place a `lyricsStage` layout node in a native ma
 
 Each stage accepts 32–1200 logical pixels of height, 64 layers, 32 keyframes per layer, and 32 hotspots. GPUI paints word progress and layer animation. Invalidate the page when the visible lines or scene change. Run `node sdk.mjs preview lyrics-view --page designer-stage` to see the example definition.
 
-Register `desktop-lyrics`, `companion-lyrics`, and `lyrics-settings` with `pages.lyricsTargets`. Open a desktop or companion contribution from Plugins to mount it in the corresponding native window. The companion requires a connected external player and provides its current playback and lyric line in `lyricsView.externalPlayback`. A `settingsPage` on a lyrics descriptor links to a `lyrics-settings` page in the same plugin. The native Settings button opens that page in its own window. Use private `storage` to persist its values. With `audio:dsp-ui`, `lyricsView.openVst3Manager` opens an inventory of installed VST3 plug-ins with file reveal.
+Register `desktop-lyrics`, `companion-lyrics`, and `lyrics-settings` with `pages.lyricsTargets`. Open a desktop or companion contribution from Plugins to mount it in the corresponding native window. The companion requires a connected external player and provides its current playback and lyric line in `lyricsView.externalPlayback`. A `settingsPage` links to a `lyrics-settings` page in the same plugin. The main lyrics style card opens its settings within the style gallery. Desktop and companion settings have their own entry points. Use private `storage` to persist values. With `audio:dsp-ui`, `lyricsView.openVst3Manager` opens an inventory of installed VST3 plug-ins with file reveal.
+
+With `pages.lyricsStyles.preview`, set `lyricsStylePreview` to a package-relative PNG. The default path is `previews/<page ID>.png`. Style cards use a 16:9 preview and accept images up to 1920 × 1080 and 1 MiB. A 640 × 360 screenshot works well at card size. Declare `pages.lyricsSettingsGallery` to require inline settings. Inside the gallery, `lyricsView.inStyleGallery` is true and its dimensions describe the content area. Main lyrics frames receive the selected host transport inset and can use `frameIntervalMs` to pace rendering.
+
+With `pages.lyricsFrames.alphaModes`, choose `alphaMode: 'premultiplied'` to submit premultiplied BGRA. With `pages.lyricsFrames.liveViewport`, set `liveViewport: true` on the frame body and subscribe via `onViewportChanged`. `scaleFactor`, `pixelWidth`, and `pixelHeight` describe pixel density and the drawable size. Older frames restart when the viewport changes. Native input, focus and accessibility come from `layout.frameOverlay`, `header` and `footer` with `pages.lyricsFrames.controls`.
+
+`pages.lyricsGpu` accepts a root body `{ type: 'lyricsGpu', wgsl, playbackClock: true }`. Supply a bounded `echoColor(uv, time) -> vec3<f32>` shader. ECHO renders directly to its native GPU surface. The playback clock uses seconds. Use the frame API for renderers that produce BGRA outside the host.
+
+With `pages.lyricsStyles.presets`, a main lyrics style can offer `lyricsPreset: { capture, apply }` to save and restore up to 16 KiB of portable parameters. `pages.lyricsStyles.accessories` enables selectable desktop and companion lyrics styles, with independent saved selections and the same preview and settings linkage.
+Declare `files.importJson` and call `hostInvoke('files.importJson')` from a page action to import track settings or other JSON data. The native picker reads one user-selected JSON object up to 2 MiB. The host returns the parsed object, or `null` on cancel.
 
 - A `canvas` layout node draws `rect` and `polyline` commands in GPUI. Coordinates range from 0 to 1. Stroke widths are in logical pixels. Each canvas accepts up to 256 commands and each page up to 16,384 points.
 - `artwork.getPalette(sequence)` includes the average and up to four `#RRGGBB` swatches. `artwork.onPaletteChanged` observes palette changes for the current track sequence.
@@ -212,6 +239,25 @@ Check `host.describe` for `pages.wgsl`. Windows, macOS and Linux render a `shade
 ### VST3 effects and vendor editors
 
 With `audio:dsp-ui`, a host button can open the VST3 manager using `lyricsView.openVst3Manager`. Users can also open it from DSP → Advanced → Processing order. During local ECHO Pro mono or stereo PCM playback, users can choose effect classes from installed modules and run up to eight instances in series, with independent ordering, bypass, removal, and vendor editors. Compatible PCM format changes reconfigure the same instances. Effect order and plug-in state are restored on restart. After an unclean Audio Host exit, restored effects start bypassed. Editors use HWND on Windows, AppKit on macOS, and X11 or XWayland on Linux. The read-only `audio.vst3.getStatus()` method lists instances with processing status and latency. The original status fields describe the final instance in the chain.
+
+## Native theme extension
+
+A theme package's `theme.json` carries colors that original ECHO also reads. To switch on signature decor in GPUI, put `gpui-theme.json` beside it and list it in the manifest's `files`. Original ECHO ignores the file, so one package works in both. Hosts whose `features` include `themes.native` support it. See the [schema](schemas/gpui-theme.schema.json) and the [The Dark Side of the Moon](../../extensions/dark-side-of-the-moon/) package.
+
+- `light` and `dark` each set the decor colors: a three-stop `titlebar` wash, two `selected` sidebar colors, two `progress` colors, the `like` heart and the tab `mark`. `wash` and `washAngle` lay a three-color gradient under the whole window. `spectrum` lists six bands from low to high for the spectrum parts; without it the host splits the progress colors into six.
+- `mark` picks the active tab mark: `zigzag`, `meter`, `wave`, `cursor`, `dimension`, `seal` or `prism`.
+- `parts` switches on signature parts. Each one only changes how its component draws. Unknown parts or values draw the standard way, so a newer theme still applies on an older host.
+
+| Part | Value | Effect |
+| --- | --- | --- |
+| `progress` | `beam` | The main progress bar plays as a thin ray up to a small prism at the playhead, trailing a short spectrum. |
+| `playButton` | `prism` | The play button is a prism; while playing, light enters on the left and the spectrum breathes on the right. |
+| `nowPlaying` | `spectrum` | Now-playing markers become six spectrum bars. |
+| `selection` | `refraction` | The selected sidebar row sends a ray through a small prism at its end. |
+| `entrance` | `sweep` | When the theme is applied or the window opens, the spectrum sweeps once along the title bar. |
+| `backdrop` | `glow`, `stars`, `band` | Window layers: a light source at the top left, stars on dark sides, and a spectrum band across the page. Needs `wash`. |
+
+Imported or subscribed themes appear under the **Workshop** tab of **Settings → Appearance → Theme presets**, where users switch to them. When an item updates, the new version is imported the next time subscriptions sync on the plugin pages. Publishing checks `gpui-theme.json` and refuses a malformed file. Motion follows the system's reduced-motion setting. Backdrop layers are static shapes drawn from the window size; they read no files and do not keep repainting.
 
 ## Build and verify
 
@@ -228,6 +274,18 @@ node sdk.mjs capabilities
 Use `--template stream-library`, `--template live-library` or `--template navidrome` to choose another starter. The offline check reads the
 native GPUI manifest, validates the entry path, and checks entry syntax without running the plugin.
 Use `--workshop test` in ECHO GPUI to validate the runtime and `--workshop pack` to create the install ZIP.
+
+### Home discovery, current media and lyrics
+
+Native plugins and standalone Core clients share the same library methods. Use `library.folderRoots()` to find indexed music folders and `library.folderChildren(root, { parent, after, includeSummary })` to browse up to 24 children at a time. Pass the returned `next` as `after` for the next page. Set a local album's rating with `library.setAlbumRating(id, stars)` (1–5), or pass `null` to clear it. API 2 plugins need both `library:read` and `library:path` to read folders, and `library:personal-write` to change a rating.
+
+Use `queue.playTrack(id)`, `playNextTrack(id)`, or `appendTrack(id)` for individual tracks. To play or append an album, artist, genre, or liked tracks, pass a collection such as `{ kind: 'album', id }` or `{ kind: 'liked' }` to `queue.playCollection` or `queue.appendCollection`. Playback controls include `pause()`, `resume()`, `toggle()`, `stop()`, `previous()`, `next()`, `seek(seconds)` and `setVolume(0..100)`.
+
+Native plugins and standalone Core clients expose `overview`, `activity`, `sections`, `daily`, `year`, `sample`, `recommendations` and `excludeTrack` under `home`. Use `library.listeningMix(recipe, exclude?)` to build a mix and `library.searchLyricLines(query, after?)` to page through matching local lyrics. Pass the returned `next` cursor until it is null.
+
+Use `media.current()` for the playback sequence and MV identity, and `lyrics.providers()` for the active provider directory. Declare `lyrics:match` in `gpui.lyricsViewPermissions` to call `lyrics.search({title, artist}, {plugin, provider})`. After the listener selects a candidate, call `lyrics.applyProvider({expectedSequence}, candidate)`. A local track can also be addressed with `{trackId}`. Use `lyrics.editCurrent(expectedSequence, edit)` to adjust the offset, mark an instrumental or clear an override.
+
+API 2 plugins use the same JavaScript methods under `echo`. Check colon-separated action IDs and permissions with `echo.host.getFeatureAvailability`. Native manifests may require every command in `host.describe`, including collection playback, status and cancellation.
 
 ### Discover and require host APIs
 
@@ -351,6 +409,14 @@ GPUI-managed plugin directory. Existing GPUI key-value entries keep their previo
 For secrets, use `context.credentials`. Verify persistence across restarts in the installed host.
 
 ### Playback controls and DSP
+
+Use `await context.audio.output.setComputeBackend('pcm', 'cuda')` or pass `'sdm'` to select the FIR backend for that playback stage. Read `pcmFirBackend`, `sdmFirBackend` and `sdmTerminalBackend` from the local playback or ECHO-rendered network DSF signal path's `processing` object. Inactive stages return `null`. The GPU must pass precision and timing checks. The terminal SDM stage runs on the CPU. API 2 plugins can call the same setter on `echo.audio.output` with `audio:output-write`.
+
+Native Workshop plugins can process their own interleaved mono or stereo Float32 buffers with `context.compute.convertAudio({format: 'pcm', sourceRate: 44100, factor: 8, channels: 1}, samples)`. The result contains `data`, the actual `firBackend`, and a nullable `fallbackReason`. PCM supports input rates from 8 to 384 kHz and factors 2, 4 and 8. Use `format: 'dsf'` with ECHO Pro for a complete DSF byte array. For 44.1 or 48 kHz input, FIR factors 4, 8, 16 and 32 produce DSD64 through DSD512.
+
+Call `await context.compute.getCudaStatus()` to probe the device visible to the Workshop worker. It returns `available`, `deviceName` and a reason when unavailable. Use `firBackend` on each conversion result to see whether that workload ran on CUDA.
+
+Run an authored kernel with `await context.compute.runCuda(ptx, samples)`. Export the CUDA C entry `extern "C" __global__ void echo_process(float* data, unsigned count)` as PTX and bounds-check each thread index. The worker uses blocks of 128 threads. Both APIs accept a final `{ signal }` and one batch of up to 1,048,576 elements per plugin at a time. PTX is limited to 256 KiB. Windows releases include the worker. Users need a compatible NVIDIA GPU and driver. See the [runnable example](cuda/plugin.mjs) and run `echo-gpui --workshop test cuda half-gain`, `pcm`, or `dsf`.
 
 `context.playback.getSpeed()` and `setSpeed(rate, mode)` read and update the speed and mode
 together. Rates are 0.5–2 and modes are `Speed`, `Nightcore`, and `Daycore`.
@@ -562,4 +628,4 @@ Rust exposes `Client::register_workshop_app` with separate event and reply halve
 
 ## Library enrichment
 
-[Metadata Enrichment](library-enrichment/README.md) indexes the active local library by missing field in cursor-paged batches using `library.enrichment.scan`. It reviews online candidates before calling `library.enrichment.fillTags` or `lyrics.fillMissing`. The host checks that the data is still missing before saving. Use `network.request` for bounded HTTPS requests that respect the host network settings and `artwork.previewUrl` for image previews.
+[Metadata Enrichment](library-enrichment/README.md) indexes the active local library by missing field in cursor-paged batches using `library.enrichment.scan`, limited to the kinds the user picked when the host declares `library.enrichment.scanKinds`. Candidates at or above 70% can be written automatically; the rest are reviewed before calling `library.enrichment.fillTags` or `lyrics.fillMissing`. The host checks that the data is still missing before saving. Use `network.request` for bounded HTTPS requests that respect the host network settings and `artwork.previewUrl` for image previews.

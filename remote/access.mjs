@@ -33,6 +33,7 @@ const controls = new Set([
     'playback.editSegmentLoop', 'playback.bookmarks.edit', 'playback.savedSegments.play',
     'queue.submit', 'queue.edit', 'queue.editItem', 'queue.playAt', 'queue.playItem',
     'queue.saved.save', 'queue.saved.restore', 'audio.output.setOutput',
+    'audio.output.setComputeBackend',
     'audio.dsp.applyGraph', 'audio.dsp.setRackOrder',
     'lyrics.setOffset', 'lyrics.setCurrentOffset', 'sleepTimer.start', 'sleepTimer.cancel',
 ]);

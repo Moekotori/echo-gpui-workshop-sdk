@@ -403,6 +403,7 @@ pub enum WorkspaceRequest {
     EchoLink { operation: serde_json::Value },
     LastFmStatus { after: Option<u64> },
     LastFmAction { action: serde_json::Value },
+    PrivateListening { enabled: bool },
     NetworkSettings { settings: serde_json::Value },
     BrowserAudio { enabled: Option<bool> },
     QueueItems { version: QueueVersion, offset: usize, limit: usize },

@@ -12,6 +12,7 @@
 | Remotely automate a Core you run with separate credentials per application | [Remote SDK gateway](remote/README.md) · [Node client](remote/client.mjs) · [Python SDK](python/) · [OpenAPI](remote/openapi.json) |
 | Publish a remote music catalog, station or service command to ECHO | [Remote providers](remote/providers.md) · [OpenAPI](remote/openapi.json) |
 | Audio tools or native extensions | [Audio controls and native interfaces](native/README.md) |
+| Publish Workshop themes with native signature decor | [Native theme extension](README.en.md#native-theme-extension) · [Extension schema](schemas/gpui-theme.schema.json) · [Example theme](../../extensions/dark-side-of-the-moon/) |
 | Modify native UI, appearance, view controls and behavior | [Native Mod SDK](mods/README.md) · [Example profile](mods/example.profile.json) · [Profile schema](mods/profile.schema.json) |
 | Plugins for the original ECHO / Steam release | [Original ECHO SDK](https://github.com/Moekotori/echo-workshop-sdk) · [GPUI migration checks](README.en.md#check-an-original-echo-plugin-before-migrating) |
 
