@@ -315,6 +315,19 @@ impl Client {
         self.shutdown_target(observed.target).await
     }
 
+    /// Never substitute an unconditional shutdown, including when talking to an older Core.
+    pub async fn release_stalled_workspace(&self, observed: &Snapshot) -> io::Result<bool> {
+        let mut stream = self.open_target(
+            Operation::ReleaseStalledWorkspace { expected: observed.boundary },
+            Some(observed.target),
+        ).await?;
+        match timeout(Duration::from_secs(5), response(&mut stream)).await?? {
+            Response::ShuttingDown => Ok(true),
+            Response::Snapshot(_) => Ok(false),
+            _ => Err(invalid_response()),
+        }
+    }
+
     /// Stop the specific Core run selected by the caller.
     pub async fn shutdown_target(&self, target: Target) -> io::Result<()> {
         let mut stream = self.open_target(Operation::Shutdown, Some(target)).await?;

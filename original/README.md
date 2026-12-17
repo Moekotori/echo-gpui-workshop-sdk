@@ -88,6 +88,8 @@
 
 可信解析入口 `sources:resolve` 返回 `url` 和可选的 `coverUrl`、`lyrics`、`lyricsProvider`、`followStreamRate`。播客、有声书等非音乐音频可返回 `spokenWord: true`，按队列正常接续并跳过 AutoMix。只有 `needArtwork` 为真时需要补查封面。返回 `lyricsProvider` 时使用本插件已注册的歌词 ID，宿主会把稳定的音源和曲目 ID 传给该来源做精确查找。启用 `sources:relay` 后，可返回 `http://127.0.0.1:<port>/<tokenized-path>` 的音频及封面地址。插件创建、鉴权和释放自己的中继，宿主按返回的本机地址读取，播放时保留 Range。面板图片继续用 `WorkshopPage.layout.images` 的 PNG 或 JPEG data URL，适用于扫码和封面预览。
 
+音源插件注册的歌词默认只用于随歌精确查找。若某个来源也支持按曲名和艺人搜索，在清单的 `contributes.lyricsProviders` 对应条目中声明 `"automaticPriority": "highest"`，即可加入「网络匹配」来源列表。
+
 ### 离线脚本求值
 
 可信入口可调用 `context.hostInvoke("sandbox.evaluate", { origin, code })`。填入外层清单声明的 HTTPS 来源，代码在隔离、离线的浏览器页面执行，返回 JSON 值。可用 `sandbox.destroy` 释放会话。登录使用独立的 `web.*` 会话，保存凭据通过清单声明的 `credentials.keys`。

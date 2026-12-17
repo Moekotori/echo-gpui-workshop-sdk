@@ -1,10 +1,21 @@
 # ECHO GPUI developer SDKs
 
+Use `node sdk.mjs init my-dock --template dock` to build a [workspace tool](dock/plugin.mjs). The [notes plugin](dock-notes/plugin.mjs) adds an independent panel. Run `node sdk.mjs inspect my-dock --with dock-notes --route queue --tool info` to simulate a queue toolbar action.
+
+Create a [queue journal](chronicle/README.md) with `node sdk.mjs init diary --template chronicle`. Run `node sdk.mjs inspect diary --run digest --restart` to compare schedules across two Node processes. [Calendar and message triggers](README.en.md#calendar-and-message-triggers) are opt-in additions to protocol 1.
+
+Create a [Workshop runtime project](runtime/README.md) with `node sdk.mjs init pulse --template runtime`. Pulse combines a dockable panel, native components, event rules, background jobs and an [independent service](runtime-monitor/plugin.mjs). Run `node sdk.mjs inspect pulse --with runtime-monitor --run notify` to inspect tasks and service bindings in a local fixture. Only run projects you trust.
+
+Build a [main-window application](app/README.md) with `node sdk.mjs init my-app --template app`. Station demonstrates native navigation, library search, playlists, queue snapshots and playback controls. The user can exit to the previous ECHO page at any time.
+
 [Download the latest SDK](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest) · [Report an issue or request an API](https://github.com/Moekotori/echo-gpui-workshop-sdk/issues) · [中文](SDK.md)
 
 | Build | Start here |
 | --- | --- |
 | Native pages, windows, menus, player bars or lyrics views in ECHO | [Workshop guide](README.en.md) · [Starter](starter/) · [TypeScript definitions](starter/echo-workshop.d.ts) · [Manifest schema](schemas/manifest.schema.json) |
+| Layer editor, WGSL, input, player and overlay mounts | [Studio](studio/README.md) · [Companion palette service](palette-service/plugin.mjs) |
+| Scripted animations and interactive audio visualizations | [Orbital scene](scene/plugin.mjs) · [Scene guide in Chinese](scene/README.md) · [TypeScript API](starter/echo-workshop.d.ts) |
+| Custom lyrics styles | [Registration and safe areas](README.en.md#native-lyrics-pages) · [Timeline and word highlighting](README.en.md#authoring-a-custom-lyric-stage) · [Playback and seeking](README.en.md#custom-transport-in-lyrics-styles) · [Layout, motion and input](README.en.md#native-layout-motion-and-input) · [Native reader](README.en.md#use-the-built-in-lyric-list) · [Turntable](lyrics-view/turntable.mjs) · [Studio](lyrics-view/studio.mjs) |
 | Streaming catalogs, search, lyrics, music videos, radio, playlists or metadata | [Navidrome](navidrome/) · [LRC](lrc-source/) · [MV](mv-source/) · [Library enrichment](library-enrichment/) |
 | A local player, library tool or background provider | [Standalone SDK](README.en.md#standalone-applications) · [Node client](standalone/core.mjs) · [Rust SDK and controller](rust/) |
 | Complete access to your own local Core workspace | [Owner access](standalone/owner.md) · [Wire reference](standalone/owner-reference.md) |

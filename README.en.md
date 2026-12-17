@@ -2,6 +2,42 @@
 
 [All developer SDKs](SDK.en.md) · [中文开发指南](README.md) · [Download](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest)
 
+## Native page slots and shared hooks
+
+See [Markers](markers/plugin.mjs) and its [formatter](marker-format/plugin.mjs). Declare `workspace.slots` for header and footer pages. Each location accepts one user-selected page, 64–200 logical pixels high, with optional route filters. Use `workspace.shortcuts` to redirect an existing navigation command with the user's consent. This is independent of sidebar overrides and is cleared on reload. The plugin receives no raw keys.
+
+With `runtime.sharedHooks`, register a filter using `hooks.provide` and an allowed caller. Use `hooks.connect` with an explicit provider and major version. Call `hooks.filter` to share only selected fields. A provider can pass, replace the input or return early. Errors stop the chain. Validate received data before saving. Test with `node sdk.mjs inspect markers --with marker-format --route queue --tool save`.
+
+## Workspace tools and hooks
+
+Register up to 12 tools during activation with `workspace.register`. The modes are page, app, panel, action, replace, shortcut, header and footer. Use `routes` to limit visibility. A replace tool remains visible so the user can undo it. Only a user click can redirect a supported sidebar item to a plugin page for this session. Reloading or stopping the plugin clears that selection. Settings and plugin management remain under host control. Up to six panels can share a window, with tabs on each side or one group in a narrow window.
+
+The [native decoration sample](native-decoration/plugin.mjs) uses `workspace.decorations`. Register `mode:'decorate'` with a target and a decoration. Use padding (0–24), radius (0–32), border and background (24-bit RGB integers), or `{hidden:true}` alone for sections. Full pages and library results stay visible. Click the selected tool to restore the default appearance.
+
+Declare `workspace.components.v2` for the expanded home, history, artist and detail sections. Run `node sdk.mjs handlers` to list named shortcuts. With `workspace.handlers`, `node sdk.mjs handlers key.locate` generates an action handler. A user must select the tool before it takes over the named shortcut. The handler receives the target, route and cancellation signal. Repeat presses are ignored during the call. Failure or timeout restores the native command for the next invocation. Reloading or disabling the plugin clears the binding.
+
+Run `node sdk.mjs components` to list native targets or `node sdk.mjs components artist.hero after` to generate a registration for the starter's home page. Declare `workspace.components` or check `workspace.components?.()` at runtime. Users can toggle a component from the tool strip. Up to three tabs share each target and placement (`before`, `after`, `overlay`, `replace`), with 16 mounts per window. Closing a tab restores the most recently selected remaining panel. Use Plugins → Create → Pick a component to select a label on the target page, preview the current track or try transport controls on the local playback session. Compare against the original view without losing your choices. Heights range from 64 to 200 logical pixels, subject to available space. Full page replacements use the whole content area. Copy the entry source, create a project or export a new installable ZIP. Run `echo-gpui --workshop component my-panel queue before controls 104` for a project or give the output a `.zip` extension for a standalone package. Omit the last two arguments for `track` at 88 logical pixels. Independent exports get unique IDs. Pack an existing project to preserve its ID. Test the project root and install the `my-panel/content` directory. The host reserves the settings and workshop management pages.
+
+Declare the capabilities you use in gpui.requires.features. Use `workspace.tools` for tools, `workspace.navigation` for navigation and redirects, `workspace.panels` when you require multiple panels, and `runtime.hooks` for local middleware. Expanded panels reserve catalog space on wide windows. Below 1204 logical pixels of available content width the two sides share one tab group. Below 842 the group floats over the catalog. A listener registered with `workspace.onNavigate` receives the latest route without paths or search strings. The [queue example](dock/plugin.mjs) intercepts its own queue.get request with `hooks.use`. The host, command and action chains operate inside one plugin. Call next at most once. The host retains the original sender and cancellation signal. The CLI runs trusted local code with test data and cannot validate window layout.
+
+## Compare GPUI SDK versions
+
+Run `node sdk.mjs capabilities --baseline ../old-sdk/capabilities.json` to compare public names. A protocol change or a removed name sets exit status 1. This static comparison does not verify behavior or permissions. For the original ECHO API 2, add `--original-catalog /path/to/capability-catalog.json`. The unmapped lists exclude actions handled inside the runner and indicate missing names, not necessarily missing functionality.
+
+## Calendar and message triggers
+
+Declare `runtime.calendar` for `tasks.schedule` and `runtime.messages` for `automation.onMessage` in `gpui.requires.features`. Existing protocol 1 plugins can keep their current manifest. The [journal example](chronicle/plugin.mjs) saves up to seven queue summaries. Use an epoch timestamp in milliseconds for `at`, or local HH:mm for `daily` plus optional `weekdays` (Sunday is 0). A missed schedule catches up once on activation. Serial steps persist up to 16 JSON results totaling 12 KiB per occurrence. Use idempotent writes and increment `revision` when changing step semantics. ECHO does not wake the system. Messages are live and filtered by the host-provided sender ID.
+
+Run `node sdk.mjs inspect runtime --with chronicle --run notify --restart` to see both processes and their restarted state. Only execute trusted projects. The second pass reuses temporary plugin storage and does not repeat the manual trigger.
+
+## Runtime examples
+
+Create a [cross-page playback assistant](runtime/README.md) with `node sdk.mjs init pulse --template runtime`. Run `node sdk.mjs inspect pulse --with runtime-monitor --run notify` to debug the assistant alongside its independent event counter. The CLI executes trusted local code in separate Node processes with fixture data. The report includes task status, service bindings and recent command timings. In ECHO, enable both packages, open Pulse, pin the panel and switch library pages. Use the inspector to run, pause, resume or cancel a job. Jobs run only while the plugin process is alive.
+
+Create a visual layer editor with `node sdk.mjs init my-studio --template studio`. [Studio](studio/plugin.mjs) combines WGSL, keyboard, gamepad and touch input, a player bar and an overlay. Enable the [palette service](palette-service/plugin.mjs) to try sharing a capability between plugins.
+
+Create an interactive scene with `node sdk.mjs init my-orbit --template scene`. The [Orbital example](scene/plugin.mjs) registers a native page and a lyrics style. It requires `pages.scene`. Run `echo-gpui --workshop test my-orbit` to execute the first frame. The [types](starter/echo-workshop.d.ts) describe the drawing API, groups, pointer input and playback clock.
+
 To build a player, playlist tool or music provider, start with the [standalone SDK](#standalone-applications), [provider example](#provide-music-and-commands-from-a-standalone-app) and [live discovery](#watch-available-sources-and-service-commands).
 
 Build plugins for ECHO GPUI with JavaScript and an installed copy of the app. Plugins can add native pages,
@@ -54,9 +90,11 @@ Set `descriptor.rememberSelection: true` when `select` saves the user’s prefer
 
 ## Automatic LRC providers
 
-Create a project with `node sdk.mjs init my-lyrics community.yourname.lyrics --template lrc-source`, or use the [LRCLIB example](lrc-source/plugin.mjs). Run and approve it in Plugins, then select it under **Settings → Lyrics → Automatic lyrics source**. Selecting a provider enables automatic matching. Approved installed plugins resume on restart; development sessions must be started again.
+Create a project with `node sdk.mjs init my-lyrics community.yourname.lyrics --template lrc-source`, or use the [LRCLIB example](lrc-source/plugin.mjs). Approve and run the plugin in Plugins. The **Match online** tab appears in lyrics settings when at least one running plugin registers a lyrics provider that supports matching. In that tab, select your provider under **Automatic lyrics source** to enable automatic matching. Disabling the last provider plugin hides the matching controls. Only enabled plugins resume on restart. Start development sessions again after a restart.
 
-During activation call `context.lyrics.registerProvider(id, { title }, async ({ track, signal }) => candidates)`. Keep both plugin and provider IDs stable. Pass the abort signal to your request. Return up to 24 candidates with the catalog record’s title, artist and one of `syncedLyrics`, `karaokeLyrics`, or `plainLyrics`. Optional fields include `translationLyrics`, `romanizationLyrics`, album and duration in seconds. Instrumental records may return `instrumental: true`. The callback also receives `automatic` for automatic versus manual lookups. Return an empty array for a miss. The host scores results for tracks with a title, artist and duration, preserves existing lyrics and does not try another provider if the selected one is unavailable. Each lyric text field is limited to 512 KiB and the candidate list to 768 KiB.
+Plugins that register audio sources default to exact track ID lookup. Pass `{ title, matching: true }` for a lyrics provider that also supports title and artist searches. Standalone lyrics providers support matching by default and can opt out with `matching: false`.
+
+During activation call `context.lyrics.registerProvider(id, { title }, async ({ track, signal }) => candidates)`. Keep both plugin and provider IDs stable. Pass the abort signal to your request. Return up to 24 candidates with the catalog record’s title, artist and one of `syncedLyrics`, `karaokeLyrics`, or `plainLyrics`. Optional fields include `translationLyrics`, `romanizationLyrics`, album and duration in seconds. Instrumental records may return `instrumental: true`. The callback also receives `automatic` for automatic versus manual lookups. Return an empty array for a miss. The plugin orders its results and may return one candidate with `recommended: true` and a `review.score` from 0 to 1. Automatic use requires complete track metadata and a recommendation that meets the listener’s `threshold` without a conflict. Unranked results remain available for manual selection. Register with `ranked: true` for longer multi-source lookups. Each lyric text field is limited to 512 KiB and the candidate list to 768 KiB.
 
 ## Artist portraits
 
@@ -76,6 +114,16 @@ Subscribe with `artwork.onArtistChanged(listener)` to invalidate visible thumbna
 ## Customize playback and track menus
 
 Declare `"actions.native"` in `gpui.requires.features`. During activation use `actions.registerPlayerBar(id, { title }, run)` and `actions.registerTrackMenu(id, { title, localOnly? }, run)`. A player bar callback receives the current `track` or `null`. A track menu callback receives the selected catalog track with its ID and source. Both callbacks receive `signal` and can return `{ notice, page }` to display a message or open a page registered by the same plugin. Run `node sdk.mjs preview my-plugin --player-action my-id` or `--track-action my-id` with fixture data.
+
+[ChroMAI](chromai/README.md) uses `library.localAudioFile(track.id, track.source)` from a single-track action. Declare `library.localAudioFile` under `gpui.requires.commands`. Native plugins receive the indexed absolute path or `null` for missing entries, CUE tracks and offline fixtures. Non-local sources and independent Core sessions reject the request. Check the file is still readable before use.
+
+Declare `pages.scene.maxFps` to set a scene node’s `maxFps` to 0 for display refresh or 1–240 for a sampling cap. Omitting it preserves the existing cadence.
+
+Declare `pages.scene.viewport` to use a scene with `viewport: true` directly as a standalone page’s `layout.body`. Set `hideHeader: true` and supply an `escape` action to hide the sidebar and player. Set `fullscreenAction` to the index of an action whose hit target toggles native fullscreen on click. The script limit is 192 KiB for viewport scenes and 96 KiB otherwise.
+
+With `pages.workspaceLayout`, a standalone layout with a header can set `immersive` to fill the workspace and retain host back navigation. Enable `darkSurface` for a local dark palette including text editors. The optional `navigation` array accepts up to 16 button nodes. They move from the left column to the top in narrow windows.
+
+With `pages.windowShortcuts`, a standalone window or a full-viewport scene with a hidden header, an escape action and no editable fields can map up to eight lowercase letters plus `space` to actions through `layout.windowShortcuts`. Only unmodified, non-repeating key presses outside text editors and context menus are handled. The page can supply an `escape` action to return from details.
 
 ### Custom main player bars
 
@@ -153,6 +201,7 @@ playback state. CLI `test` and `dev` use a temporary library.
 | [Starter](starter) | Native page actions and private JSON storage |
 | [Live library](live-library) | Library, playback and queue events that refresh a page |
 | [My streams](stream-library) | Save HTTP(S) audio URLs, browse groups, and play tracks from other enabled plugins. |
+| [Stream source](stream-source/plugin.mjs) | Use the stream-source template for an offline seekable test tone. Declare sources.session for plugin-owned sign-in, restore and quality selection. Declare sources.stream and set stream to true on the provider for bounded encoded byte reads. See the [types](starter/echo-workshop.d.ts). |
 | [Navidrome](navidrome) | OpenSubsonic login, search, pagination and stream resolution. Use your own server to try login and playback. |
 
 ## Share a music source with other plugins
@@ -170,6 +219,10 @@ For playback with the desktop closed, run `echo-server --local-core --database /
 Declare `pages.lyricsView` in `gpui.requires.features` and register a page with `pages.register(id, { title, presentation: 'lyrics-view' }, open)`. Open it from Plugins to mount a `WorkshopPage` or declarative `layout` in the lyrics stage. The host keeps its transport and back button. Escape returns to the previous workspace page, and F5 toggles fullscreen. The `lyricsView` callback argument describes the usable content size, reserved insets, fullscreen and focus state, and the page invalidation interval.
 
 When the host advertises `pages.lyricsFullBleed`, a main lyrics page can register `fullBleed: { background: '#f2efe7', ownsTransport: true }`. The background color or `layout.backgroundImage` fills the window, and layout insets are removed. The close button and window controls remain available. Set `ownsTransport` to `true` when the page provides its own playback controls. To support older hosts, check `host.describe` before passing `fullBleed`.
+
+Main lyrics pages can read `lyricsView.safeArea` with `pages.lyricsView.safeArea`. Its `top` and `bottom` are logical pixels reserved from the full window edges. A regular page already excludes the insets, so extra top padding is `Math.max(0, (lyricsView.safeArea?.top ?? 0) - lyricsView.insetTop)`. In `renderFrames` use both distances directly. Older hosts and other targets may omit this field.
+
+The `backButton`, `cornerControls` and `dragRegion` rectangles use `[x, y, width, height]` in logical pixels from the top left of the window. Hidden controls retain their slots. ECHO handles dragging on blank space within the strip, respecting buttons, explicit hotspots and resize edges. In fullscreen `dragRegion` is `null`.
 
 Register `lyricsStyle: true` on a main lyrics page with `pages.lyricsStyles` to make it selectable in the gallery. A full-bleed page with its own transport is included by default. Use `lyricsStyle: false` to opt out. ECHO remembers the selection and restores an approved plugin when the lyrics page reopens. Picking a built-in style, applying an appearance preset with a built-in style, or disabling the selected plugin clears the Workshop choice.
 
@@ -189,7 +242,7 @@ Declare the permissions you use in `gpui.lyricsViewPermissions` and include the 
 
 List up to four package-relative TTF, OTF, WOFF or WOFF2 resources in `gpui.lyricsViewFonts`. The host validates each asset up to 8 MiB after decompression and reports the usable families in `lyricsView.bundledFonts`. Set `fontFamily` on a text node to select a family.
 
-- With `lyrics:match`, `lyrics.matchAmll(sequence)` applies an eligible AMLL match to the current track while preserving existing lyrics. `playback.getMusicMetadata(sequence)` reports available BPM, beat offset and genre.
+- With `lyrics:match`, `lyrics.matchCurrent(sequence, source)` applies a timed recommendation from an enabled provider returned by `lyrics.providers()` to the current track while preserving existing lyrics. `playback.getMusicMetadata(sequence)` reports available BPM, beat offset and genre.
 - With `audio:canvas`, `audio.canvas.start({ sequence, buckets: 4096, spectrogram: true })` starts analysis of the current accessible local audio file. Poll `status(id)` and call `release(id)` to cancel or discard the job. Results contain stereo envelope, peak and RMS data and an optional stereo spectrogram stored in column-major bytes.
 - With `audio:stereo-telemetry`, use `audio.visualization.open(options)` and poll `read(id)` at the negotiated interval. Call `close(id)` when done. The Audio Host provides bounded waveform and spectrum frames with channel balance and phase correlation. Choose `{ measurements: true, loudness: true }` for channel meters and available loudness measurements. Reopen after a track or output replacement or an expired subscription.
 
@@ -207,6 +260,8 @@ The main lyrics example combines transport buttons, a seek slider, line jumps, a
 
 ### Authoring a custom lyric stage
 
+With `lyrics.timeline`, build `const timeline = lyrics.createTimeline(document, { extraOffsetMs: 0 })` once per track, revision or offset change. Use `const index = timeline.indexAt(clock.positionSeconds)` on each tick. The last line starting at or before that position wins ties. Before the first line or without synced lyrics the index is -1. The time-ordered `timeline.lines` skips blank lines and preserves original line objects. Use `timeline.seekSeconds(index)` with the original track sequence for clicks. It returns null for invalid indices. Pass `timeline.offsetMs` to the stage. It combines the document offset and integer millisecond adjustment, capped at ±60 seconds. Require `lyrics.timeline` or check for `lyrics.createTimeline` on older hosts.
+
 Declare `pages.lyricsStage` and place a `lyricsStage` layout node in a native main or desktop lyrics page. Bind `sequence` to the current track. Pass the lyric document's `offsetMs` to offset the shared stage clock. The stage stops drawing if the sequence changes.
 
 - Layers are painted in array order. Text layers support normalized position, alignment, size, font family, base ink, and highlight ink. `lyrics.stageRuns(line)` preserves spacing and punctuation when converting lyric words to runs. You can author runs directly. A start and end time sweep through the run. A start time alone applies a discrete highlight. The host shapes the entire line together.
@@ -215,6 +270,40 @@ Declare `pages.lyricsStage` and place a `lyricsStage` layout node in a native ma
 
 Each stage accepts 32–1200 logical pixels of height, 64 layers, 32 keyframes per layer, and 32 hotspots. GPUI paints word progress and layer animation. Invalidate the page when the visible lines or scene change. Run `node sdk.mjs preview lyrics-view --page designer-stage` to see the example definition.
 
+### Use the built-in lyric list
+
+Run `node sdk.mjs preview lyrics-view --page turntable` to inspect the [Turntable example](lyrics-view/turntable.mjs). Install it in ECHO to see the native list, rotating album sleeve and spectrum. Drag the record to move the window. Click the title to open the queue. Add `--action lyricsView.openQueue` to the preview command to inspect the method and input in `nativeAction`. The desktop app checks permissions and runs the action.
+
+With `pages.lyricsReader`, add `lyricsReader: { rect: [0.12, 0.14, 0.76, 0.68], align: 'left', size: 32, rowHeight: 86, ink: '#FFF3D9', contextOpacity: 0.46 }` to the main page's **layout**. The host draws the native list above your other layers and handles following playback, word highlighting, secondary lines, backing vocals and seeking without a plugin clock listener. Its rectangle uses fractions of the whole window, including the insets. Choose left, center or right alignment, a base size of 10–128, minimum row height of 24–420 logical pixels and context opacity of 0–1. Overrides only apply while mounted.
+
+### Stage media and native actions
+
+With `pages.lyricsStage.media`, use these drawings in `layers[].draw`. Their rectangles are normalized to the stage. Only the main window supplies the current artwork and extra window drag regions.
+
+- `cover` reuses the current texture with optional corner radius. With `circle: true`, set `rpm` from −120 to 120 and `hole` from 0 to 0.49 of the diameter. Missing artwork draws nothing.
+- `gradient` takes `from`, `to`, optional endpoint opacities `fromOpacity/toOpacity`, angle in degrees (±360), and radius (0–1024).
+- `spectrum` uses 2–128 bars, up to 512 per stage, `ink`, optional `endInk`, `mirror`, `gain` (0–12) and `floor` (0–1).
+- `progress` uses playback time independent of the lyric offset. Supply `endMs`, `ink`, `track`, optional `startMs` and a thumb diameter (0–64). Use a hotspot to seek.
+- `pages.lyricsStage.effects` adds layer `clip` and `loopMs` (16–3600000 ms, at least two keys within the period), plus text `wordLift` (±64 pixels) and `wordGlow` (0–1). Reduced motion disables loops, rotation and word emphasis.
+- `pages.lyricsStage.dragRegions` allows up to eight stage-relative window drag rectangles. Hotspots take priority. Fullscreen and native title bars ignore the extra regions.
+- `pages.lyricsStage.actions` permits gesture-only hotspots without click actions. A click can call a host action such as `lyricsView.openQueue` directly, with its original input and the usual permission checks.
+- `lyrics.timeline.window` adds `timeline.windowAt(seconds, { before: 2, after: 2 })`. It returns adjusted time, index, milliseconds to the next line and up to 32 surrounding rows per side. Each row exposes its original line, distance, active state, line progress, word index (−1 in gaps) and word progress. Multiple voices may be active together. Unknown final durations stay at zero progress.
+
+### Native layout, motion and input
+
+Run `node sdk.mjs preview lyrics-view --page studio` to inspect the [Studio example](lyrics-view/studio.mjs). Install it in ECHO, play a track and select 浮光 · Studio in the gallery for native measurement, input and audio response. Drag or scroll to browse lines, click to seek and hold to return to the current line. Move to the bottom edge for the transport.
+
+Give each stage a unique `id` and register `onStageEvent(event)` on the main or desktop page for measurements and gestures. Declare the features you use or check `host.describe` on older hosts. See [the SDK types](starter/echo-workshop.d.ts).
+
+- **Layout** (`pages.lyricsStage.layout`). Text accepts `maxWidth` (0.01–1 of stage width), `maxLines` (1–12), `minSize` (8 through the original size), `lineHeight` (0.8–3 times the font size) and a unique `measure` ID. Overflow after fitting is clipped. Initial or changed layout produces a `measure` event with stage width and height and a `text` array of `{ id, width, height, fontSize, lines, clipped }` in logical pixels before animation. Avoid invalidating on every measurement.
+- **Motion** (`pages.lyricsStage.motion`). Give visible rows a shared `draw.y`, use `lyrics.stageRuns(line)` and set `keyframes: timeline.scrollFrames(i, { spacing: 0.14, radius: 2 })`. Radius ranges from 1 to 6, spacing times (radius + 1) must fit within 1, and duration is 0–5000 ms. Custom frames accept `scale` (0.25–3), `blur` (0–4 logical pixels of multi-sample soft focus) and `easing: 'spring'`.
+- **Input** (`pages.lyricsStage.events`). Add `gestures: { hover: true, wheel: true, drag: true, longPress: true }` alongside the hotspot action. Events carry `stageId, surfaceId, sequence, signal`. Pointer events add `hotspot, x, y, dx, dy` for enter, leave, wheel, dragStart, drag, dragEnd and longPress. Positions are normalized. Drag distances from the press and wheel deltas are logical pixels. Dragging 4 pixels or holding 480 ms suppresses the click. Wheel and drag traffic is throttled and a full queue can drop events. Stage `contextMenu` takes 1–8 row menu items and supports right click and keyboard access.
+- **Audio** (`pages.lyricsStage.audio`). Layer `audio` selects a spectrum `band` from low to high (0–1), with optional `scale` (−0.75 to 1), `lift` (−0.5 to 0.5 stage heights) and `opacity` (−1 to 1) adjustments. The host uses the base pose when paused, with reduced motion or without spectrum data.
+
+Main pages may combine `fullBleed` with `lyricsBackdrop` (`pages.lyricsView.backdrop`). Use `'current'` for user preferences or request a native background such as `'flowingLight'` or `'coverMesh'`. Host availability and entitlement checks still apply. Adapt to `lyricsView.appearance?.lyricsInk` and `artwork.getPalette(sequence)`.
+
+Bind `lyricsControls` (`pages.lyricsView.controls`) to a `playerBar.registerLyricsLayout` ID in this plugin. Include playPause and seek, then add volumeSlider, queue or lyricsSettings. Leave `ownsTransport` false. Buttons and menus may call `lyricsView.openQueue` or `lyricsView.openSettings`. These choices leave saved background and bar preferences intact.
+
 Register `desktop-lyrics`, `companion-lyrics`, and `lyrics-settings` with `pages.lyricsTargets`. Open a desktop or companion contribution from Plugins to mount it in the corresponding native window. The companion requires a connected external player and provides its current playback and lyric line in `lyricsView.externalPlayback`. A `settingsPage` links to a `lyrics-settings` page in the same plugin. The main lyrics style card opens its settings within the style gallery. Desktop and companion settings have their own entry points. Use private `storage` to persist values. With `audio:dsp-ui`, `lyricsView.openVst3Manager` opens an inventory of installed VST3 plug-ins with file reveal.
 
 With `pages.lyricsStyles.preview`, set `lyricsStylePreview` to a package-relative PNG. The default path is `previews/<page ID>.png`. Style cards use a 16:9 preview and accept images up to 1920 × 1080 and 1 MiB. A 640 × 360 screenshot works well at card size. Declare `pages.lyricsSettingsGallery` to require inline settings. Inside the gallery, `lyricsView.inStyleGallery` is true and its dimensions describe the content area. Main lyrics frames receive the selected host transport inset and can use `frameIntervalMs` to pace rendering.
@@ -222,6 +311,15 @@ With `pages.lyricsStyles.preview`, set `lyricsStylePreview` to a package-relativ
 With `pages.lyricsFrames.alphaModes`, choose `alphaMode: 'premultiplied'` to submit premultiplied BGRA. With `pages.lyricsFrames.liveViewport`, set `liveViewport: true` on the frame body and subscribe via `onViewportChanged`. `scaleFactor`, `pixelWidth`, and `pixelHeight` describe pixel density and the drawable size. Older frames restart when the viewport changes. Native input, focus and accessibility come from `layout.frameOverlay`, `header` and `footer` with `pages.lyricsFrames.controls`.
 
 `pages.lyricsGpu` accepts a root body `{ type: 'lyricsGpu', wgsl, playbackClock: true }`. Supply a bounded `echoColor(uv, time) -> vec3<f32>` shader. ECHO renders directly to its native GPU surface. The playback clock uses seconds. Use the frame API for renderers that produce BGRA outside the host.
+
+Hosts advertising `pages.lyricsGpu.animationClock` accept `animationClock: true` for ambient animation. Elapsed seconds continue across pauses, seeks and track changes. Choose only one clock. The host stops requesting animation frames when hidden or when reduced motion is enabled. Omit this field on older hosts.
+
+Check `host.describe` before using these optional features. Omit unsupported fields.
+
+- `pages.lyricsGpu.lightBackground` enables `lyricsGpu.lightBackground: true` for dark controls on a light stage.
+- `pages.lyricsStage.followLayer` lets a hotspot follow the keyframed translation of a zero-based `followLayer` index. The rectangle ignores scale and audio response. Fully transparent layers release their hotspots.
+- `pages.rangeRail.playbackSequence` lets a lyrics range control set `rail.playbackSequence` to the current track instance. The host displays playback seconds until a drag starts. The normal commit action handles release.
+- `pages.glyph.repeatOne` adds the `repeatOne` icon.
 
 With `pages.lyricsStyles.presets`, a main lyrics style can offer `lyricsPreset: { capture, apply }` to save and restore up to 16 KiB of portable parameters. `pages.lyricsStyles.accessories` enables selectable desktop and companion lyrics styles, with independent saved selections and the same preview and settings linkage.
 Declare `files.importJson` and call `hostInvoke('files.importJson')` from a page action to import track settings or other JSON data. The native picker reads one user-selected JSON object up to 2 MiB. The host returns the parsed object, or `null` on cancel.

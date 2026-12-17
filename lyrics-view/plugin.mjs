@@ -1,8 +1,10 @@
+import { registerTurntable } from './turntable.mjs';
+import { registerStudio } from './studio.mjs';
 import { registerDesignerStage } from './stage.mjs';
 
 let stops = [];
 
-export async function activate({ pages, lyrics, playback, queue, storage, artwork, hostInvoke }) {
+export async function activate({ pages, playerBar, lyrics, playback, queue, storage, artwork, hostInvoke }) {
     const id = 'current-lyrics';
     const settingsId = 'lyrics-settings';
     const shaderReady = (await hostInvoke('host.describe')).features.includes('pages.wgsl');
@@ -38,7 +40,7 @@ export async function activate({ pages, lyrics, playback, queue, storage, artwor
     pages.register('home', { title: 'Lyrics view example' }, () => ({
         title: 'Lyrics view example',
         layout: { body: { type: 'column', children: [
-            ['designer-stage', 'Custom lyric stage'], ['current-lyrics', 'Current lyrics'], ['desktop-lyrics', 'Desktop lyrics'],
+            ['turntable', '唱片室 · Turntable'], ['studio', '浮光 · Studio'], ['designer-stage', 'Custom lyric stage'], ['current-lyrics', 'Current lyrics'], ['desktop-lyrics', 'Desktop lyrics'],
             ['companion-lyrics', 'Companion lyrics'], [settingsId, 'Lyrics view settings'],
             ...(shaderReady ? [['shader', 'WGSL example']] : []),
         ].map(([page, label]) => ({ type: 'pageLink', page, label })) } },
@@ -118,7 +120,8 @@ export async function activate({ pages, lyrics, playback, queue, storage, artwor
             rows: external?.line ? [{ title: external.line.text, detail: external.line.translation ?? '' }] : [] };
     });
     const stopStage = registerDesignerStage({ pages, lyrics, playback }, settingsId);
-    stops = [lyrics.onChanged(() => { pages.invalidate(id); pages.invalidate('desktop-lyrics'); }), stopStage,
+    stops = [registerStudio({ pages, playerBar, playback, artwork, lyrics }),
+        registerTurntable({ pages, playback, lyrics }), lyrics.onChanged(() => { pages.invalidate(id); pages.invalidate('desktop-lyrics'); }), stopStage,
         playback.onTransportChanged(() => pages.invalidate(id))];
 }
 

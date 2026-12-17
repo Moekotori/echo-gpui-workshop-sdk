@@ -1,0 +1,7 @@
+{
+    "type":"echo-workshop-item","schemaVersion":1,"id":"community.dock",
+    "title":"随行 · 队列工具","version":"0.1.0","content":{"kind":"plugin-package"},
+    "gpui":{"protocol":1,"entry":"plugin.mjs","requires":{"features":[
+        "workspace.tools","workspace.navigation","workspace.panels","runtime.hooks","pages.layout","ui.components"
+    ]}}
+}

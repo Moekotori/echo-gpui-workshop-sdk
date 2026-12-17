@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 pub struct Source {
     pub id: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<SourceCapabilities>,
     #[serde(default)]
     pub browse: bool,
 }
@@ -30,6 +32,7 @@ pub enum Method {
     Search,
     Browse,
     Resolve,
+    ReleaseStream,
 }
 
 impl Method {
@@ -38,6 +41,7 @@ impl Method {
             Self::Search => "contribution.search",
             Self::Browse => "contribution.browse",
             Self::Resolve => "contribution.resolve",
+            Self::ReleaseStream => "contribution.releaseStream",
         }
     }
 }
@@ -76,6 +80,19 @@ pub struct SourceDescriptor<S = String> {
     pub provider: S,
     pub title: S,
     pub browse: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<SourceCapabilities>,
+}
+
+/// Static, public operations only. Identities and session settings stay with the provider.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCapabilities {
+    pub session: bool,
+    pub stream: bool,
+    pub detail: bool,
+    pub album_shelf: bool,
+    pub track_like: bool,
 }
 
 pub const MAX_DISCOVERY_BYTES: usize = 32 * 1024 * 1024;

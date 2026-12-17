@@ -70,6 +70,12 @@ export async function activate(context) {
             else if (format === 'fallback' && record.plainLyrics) candidates.push({ ...candidate, plainLyrics: record.plainLyrics });
             if (candidates.length >= limit) break;
         }
+        const exact = candidates.filter(row => row.title === track.title && row.artist === track.artist
+            && track.durationSeconds && row.durationSeconds === track.durationSeconds);
+        if (exact.length === 1) {
+            exact[0].recommended = true;
+            exact[0].review = { score: 1, durationDeltaSeconds: 0 };
+        }
         return candidates;
     });
 }

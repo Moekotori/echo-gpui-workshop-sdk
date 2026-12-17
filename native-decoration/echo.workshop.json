@@ -1,0 +1,8 @@
+{
+  "type": "echo-workshop-item", "schemaVersion": 1,
+  "id": "community.native-decoration", "title": "原生组件外观", "version": "0.1.0",
+  "content": {"kind":"plugin-package"},
+  "gpui": {"protocol":1,"entry":"plugin.mjs","requires":{"features":[
+    "workspace.tools", "workspace.decorations"
+  ]}}
+}

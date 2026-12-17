@@ -1,0 +1,16 @@
+{
+  "type": "echo-workshop-item",
+  "schemaVersion": 1,
+  "id": "community.station",
+  "title": "Station · 音乐工作台",
+  "version": "0.1.0",
+  "content": { "kind": "plugin-package" },
+  "gpui": {
+    "protocol": 1,
+    "entry": "plugin.mjs",
+    "requires": {
+      "features": ["pages.application", "pages.sidebarVisibility", "pages.layout", "pages.liveFields", "pages.searchField", "pages.scene", "pages.scene.interactive"],
+      "commands": ["library.query", "queue.submit", "queue.editItem", "queue.playItem", "queue.saved.list", "playback.getTransport"]
+    }
+  }
+}

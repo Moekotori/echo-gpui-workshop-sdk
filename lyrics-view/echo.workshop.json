@@ -3,14 +3,19 @@
   "schemaVersion": 1,
   "id": "community.lyrics-view-example",
   "title": "Lyrics View Example",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "content": { "kind": "plugin-package" },
   "gpui": {
     "protocol": 1,
     "entry": "plugin.mjs",
     "lyricsViewPermissions": ["clipboard:write", "window:fullscreen", "audio:dsp-ui"],
     "requires": {
-      "features": ["pages.lyricsView", "pages.lyricsTargets", "pages.canvas", "pages.lyricsStage"],
+      "features": ["pages.lyricsView", "pages.lyricsTargets", "pages.canvas", "pages.lyricsStage", "lyrics.timeline",
+        "pages.lyricsFullBleed", "pages.lyricsStyles", "pages.lyricsStyles.open", "pages.lyricsView.safeArea",
+        "pages.lyricsStage.media", "pages.lyricsStage.effects", "pages.lyricsStage.dragRegions", "pages.lyricsStage.actions", "pages.lyricsReader",
+        "pages.lyricsStage.weight", "pages.lyricsStage.layout", "pages.lyricsStage.motion", "pages.lyricsStage.events", "pages.lyricsStage.audio",
+        "pages.lyricsView.controls", "pages.lyricsView.backdrop", "playerBar.lyricsLayout", "playerBar.lyricsLayout.time",
+        "playerBar.lyricsLayout.coverPalette"],
       "commands": ["lyrics.getCurrent", "playback.getClock", "playback.getTransport", "playback.seekTrack", "playback.control", "queue.getWindow", "queue.playItem", "queue.editItem", "artwork.getPalette"],
       "events": ["lyrics.changed", "playback.transportChanged", "playback.clock"]
     }

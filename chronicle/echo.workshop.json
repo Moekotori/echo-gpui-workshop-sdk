@@ -1,0 +1,9 @@
+{
+    "type": "echo-workshop-item", "schemaVersion": 1,
+    "id": "community.chronicle", "title": "暮笺 · 队列日记", "version": "0.1.0",
+    "content": {"kind":"plugin-package"},
+    "gpui": {"protocol":1,"entry":"plugin.mjs","requires":{"features":[
+        "pages.layout","pages.sidebarVisibility","ui.components","runtime.tasks",
+        "runtime.calendar","runtime.messages","runtime.inspector"
+    ]}}
+}

@@ -1,0 +1,7 @@
+{
+  "type": "echo-workshop-item", "schemaVersion": 1, "id": "community.component-inspector",
+  "title": "原生组件检查器", "version": "0.2.0", "content": {"kind":"plugin-package"},
+  "gpui": {"protocol":1,"entry":"plugin.mjs","requires":{"features":[
+    "workspace.components","workspace.tools","ui.components","pages.layout","pages.rowContextMenu"
+  ]}}
+}

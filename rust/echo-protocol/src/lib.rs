@@ -369,6 +369,8 @@ pub enum Operation {
     HistoryExport { query: serde_json::Value, labels: serde_json::Value },
     TrackTags { bytes: u32 },
     Workspace(WorkspaceRequest),
+    /// An idle main workspace can yield its lease only after a failed transport probe.
+    ReleaseStalledWorkspace { expected: Boundary },
     Shutdown,
 }
 

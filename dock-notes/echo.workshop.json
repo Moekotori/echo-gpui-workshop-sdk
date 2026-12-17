@@ -1,0 +1,5 @@
+{
+    "type":"echo-workshop-item","schemaVersion":1,"id":"community.dock-notes",
+    "title":"听歌便笺","version":"0.1.0","content":{"kind":"plugin-package"},
+    "gpui":{"protocol":1,"entry":"plugin.mjs","requires":{"features":["workspace.tools","workspace.panels","ui.components","pages.layout"]}}
+}

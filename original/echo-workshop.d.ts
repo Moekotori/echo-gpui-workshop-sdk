@@ -201,9 +201,9 @@ export interface OriginalEcho {
     };
     lyrics: Pick<WorkshopContext['lyrics'], 'providers' | 'search' | 'applyProvider' | 'editCurrent' | 'get' | 'applyCustom' | 'setOffset' | 'setCurrentOffset' | 'markInstrumental'> & {
         clearCache: WorkshopContext['lyrics']['clearOverride'];
-        registerProvider(id: string, descriptor: { title: string }, handler: (
-            input: { track: OriginalTrackContext & { source?: string; sourceId?: string }; lookup: { exact?: boolean; timeoutMs?: number } },
-            context: { providerId: string; signal: AbortSignal },
+        registerProvider(id: string, descriptor: { title: string; ranked?: boolean }, handler: (
+            input: { track: OriginalTrackContext & { source?: string; sourceId?: string }; lookup: { exact?: boolean; timeoutMs?: number; threshold?: number; collectAllCandidates?: boolean } },
+            context: { providerId: string; signal: AbortSignal; preview?: (lines: Json[]) => void },
         ) => Awaitable<{ candidates: Json[] }>): void;
     };
     trusted: {

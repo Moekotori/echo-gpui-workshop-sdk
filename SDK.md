@@ -1,10 +1,23 @@
 # ECHO GPUI 开发者 SDK
 
+用 `node sdk.mjs init my-dock --template dock` 创建[随行队列](dock/README.md)。它与[听歌便笺](dock-notes/plugin.mjs)演示多个插件面板、工作区工具、用户选择的侧栏入口及插件内拦截。运行 `node sdk.mjs inspect my-dock --with dock-notes --route queue --tool info` 模拟队列页的概览操作。
+
+用 `node sdk.mjs init diary --template chronicle` 创建[队列日记](chronicle/README.md)。示例包含本地日历、步骤恢复、暂停和消息联动。用 `node sdk.mjs inspect diary --run digest --restart` 比较重启前后状态。[查看普通插件的能力边界](README.md#运行时能力与边界)。
+
+用 `node sdk.mjs init pulse --template runtime` 创建[工坊运行时示例](runtime/README.md)。Pulse 用原生组件搭建跨页面侧栏，监听播放变化，通过后台任务调用[独立计数器](runtime-monitor/plugin.mjs)。运行 `node sdk.mjs inspect pulse --with runtime-monitor --run notify` 查看服务解析、任务和消息记录。
+
+[主窗口应用](app/README.md)用 `node sdk.mjs init my-app --template app` 新建。用户可以进入插件自己的多页工作区，在应用内使用搜索、曲库、队列、播放控制与定时工具，也可以一键回到 ECHO。
+
+[场景工作室](studio/README.md)提供可视化图层编辑器、[关键帧时间轴与音频响应](studio/README.md#让图层动起来)、WGSL 背景、键盘与手柄操作、触控、播放栏替换和悬浮显示。用 `node sdk.mjs init my-studio --template studio` 创建工程。可搭配[独立调色板插件](palette-service/plugin.mjs)试用版本化服务。
+
+[场景运行时与星轨模板](scene/README.md)支持自定义逐帧绘制、图层、频谱和交互。运行 `node sdk.mjs init my-orbit --template scene` 创建示例。
+
 [下载最新版 SDK](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest) · [反馈与接口需求](https://github.com/Moekotori/echo-gpui-workshop-sdk/issues) · [English](SDK.en.md)
 
 | 你想做什么 | 从这里开始 |
 | --- | --- |
 | 开发 ECHO 内的页面、窗口、菜单、播放栏、歌词页或歌词底栏 | [Workshop 创作指南](README.md#作者入口) · [插件模板](starter/) · [TypeScript 类型](starter/echo-workshop.d.ts) · [清单 Schema](schemas/manifest.schema.json) |
+| 开发自定义歌词样式 | [注册样式与窗口安全区](README.md#原生工坊歌词页) · [时间轴与逐字绘制](README.md#自绘歌词舞台) · [播放控制与跳转](README.md#在歌词样式里实现播放控件) · [排版、动效与交互](README.md#原生排版动效与交互) · [内置歌词列表](README.md#用内置歌词列表制作样式) · [唱片室](lyrics-view/turntable.mjs) · [浮光](lyrics-view/studio.mjs) |
 | 接入在线曲库、搜索、歌词、MV、电台、歌单和标签／封面补全 | [音源注册](README.md#注册页面和搜索源) · [Navidrome](navidrome/) · [LRC](lrc-source/) · [MV](mv-source/) · [补全示例](library-enrichment/) |
 | 开发自有播放器、本机曲库工具或后台服务 | [独立应用 SDK](README.md#独立应用-sdk) · [Node 客户端](standalone/core.mjs) · [Rust SDK 与控制器](rust/) · [独立音源和服务](README.md#独立应用提供音源和服务) |
 | 完整操作自己运行的 Core，含曲库维护、设备、输出、播放控制和订阅 | [本机 Core 完整访问](standalone/owner.md) · [协议操作参考](standalone/owner-reference.md) |

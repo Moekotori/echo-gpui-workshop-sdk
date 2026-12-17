@@ -1,0 +1,12 @@
+{
+  "type": "echo-workshop-item",
+  "schemaVersion": 1,
+  "id": "community.orbital-scene",
+  "title": "星轨 · Orbital",
+  "version": "0.2.0",
+  "content": { "kind": "plugin-package" },
+  "gpui": {
+    "protocol": 1, "entry": "plugin.mjs",
+    "requires": { "features": ["pages.scene", "pages.scene.interactive", "pages.lyricsStyles", "lyrics.timeline"] }
+  }
+}

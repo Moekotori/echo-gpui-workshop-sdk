@@ -1,0 +1,9 @@
+{
+    "type":"echo-workshop-item","schemaVersion":1,
+    "id":"community.pulse","title":"Pulse · 播放助手","version":"0.1.0",
+    "content":{"kind":"plugin-package"},
+    "gpui":{"protocol":1,"entry":"plugin.mjs","requires":{"features":[
+        "pages.panel","pages.application","pages.layout","pages.sidebarVisibility",
+        "runtime.tasks","runtime.automation","runtime.dependencies","runtime.bus","runtime.inspector","ui.components"
+    ]}}
+}

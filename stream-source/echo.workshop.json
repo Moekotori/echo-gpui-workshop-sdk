@@ -1,0 +1,9 @@
+{
+  "type": "echo-workshop-item",
+  "schemaVersion": 1,
+  "id": "community.stream-source",
+  "title": "Stream Source",
+  "version": "1.0.0",
+  "content": { "kind": "plugin-package" },
+  "gpui": { "protocol": 1, "entry": "plugin.mjs", "requires": { "features": ["sources.session", "sources.stream"] } }
+}

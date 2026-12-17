@@ -28,7 +28,7 @@ export type WorkshopFieldControl =
     | { kind: 'toggle'; commit?: WorkshopFieldCommit }
     | { kind: 'range'; min: number; max: number; step: number; unit?: string; commit?: WorkshopFieldCommit;
         /** A native two-pixel track with a hover/drag thumb. Requires pages.rangeRail. */
-        rail?: { fill: string; track: string };
+        rail?: { fill: string; track: string; playbackSequence?: number };
         /** Override the keyboard step and optionally restrict navigation to arrow keys. Requires pages.rangeKeyboardStep. */
         keyboardStep?: number; keyboardArrows?: 'horizontal' | 'all' }
     /** With pages.choiceCommit, selecting a different option submits the current form. */
@@ -82,7 +82,7 @@ export type WorkshopGlyph =
     | 'search' | 'user' | 'folder' | 'list' | 'grid' | 'download' | 'check'
     | 'play' | 'pause' | 'refresh' | 'left' | 'right' | 'settings' | 'close' | 'music'
     | 'heart' | 'shuffle' | 'podcast' | 'phone' | 'shield' | 'sparkles' | 'mic' | 'album' | 'playlist' | 'clock'
-    | 'chat' | 'plus' | 'up';
+    | 'chat' | 'plus' | 'up' | 'repeatOne';
 export type CanvasCommand =
     | { type: 'rect'; x: number; y: number; width: number; height: number; color: string }
     | { type: 'polyline'; points: [number, number][]; color: string; width: number };
@@ -100,19 +100,59 @@ export interface LyricsStageKeyframe {
     x?: number;
     y?: number;
     opacity?: number;
+    scale?: number;
+    blur?: number;
     /** Interpolation into this keyframe. */
-    easing?: 'linear' | 'easeInOut' | 'easeOut';
+    easing?: 'linear' | 'easeInOut' | 'easeOut' | 'spring';
 }
+/** Normalized coordinates, relative to the stage or (for lyricsReader) the whole window. */
+export type LyricsStageRect = [x: number, y: number, width: number, height: number];
 export type LyricsStageDrawing = { type: 'shape'; command: CanvasCommand }
+    | { type: 'cover'; rect: LyricsStageRect; radius?: number; circle?: boolean; rpm?: number; hole?: number }
+    | { type: 'gradient'; rect: LyricsStageRect; from: string; to: string; fromOpacity?: number; toOpacity?: number;
+        angle?: number; radius?: number }
+    | { type: 'spectrum'; rect: LyricsStageRect; bars: number; ink: string; endInk?: string;
+        gain?: number; floor?: number; mirror?: boolean }
+    | { type: 'progress'; rect: LyricsStageRect; startMs?: number; endMs: number; ink: string; track: string; thumb?: number }
     | { type: 'text'; x: number; y: number; size: number; ink: string; highlight: string;
+        /** Width as a fraction of the stage. Use measure to identify the native layout result. */
+        maxWidth?: number; minSize?: number; maxLines?: number; lineHeight?: number; measure?: string;
+        wordLift?: number; wordGlow?: number;
         fontFamily?: string; weight?: 'regular' | 'medium' | 'semibold' | 'bold'; align?: 'start' | 'center' | 'end'; runs: LyricsStageRun[] };
+export type LyricsStageEvent = {
+    stageId: string; sequence: number; surfaceId: string; signal: AbortSignal;
+} & ({
+    kind: 'measure'; width: number; height: number;
+    text: { id: string; width: number; height: number; fontSize: number; lines: number; clipped: boolean }[];
+} | {
+    kind: 'enter' | 'leave' | 'wheel' | 'dragStart' | 'drag' | 'dragEnd' | 'longPress';
+    hotspot: string; x: number; y: number; dx: number; dy: number;
+});
+export type LyricsBackdrop =
+    'current' | 'theme' | 'coverMonet' | 'coverTint' | 'coverGlass'
+    | 'coverLineArt' | 'coverGlyph' | 'coverPond' | 'coverFlow' | 'coverMesh'
+    | 'coverLatent' | 'coverDither' | 'flowingLight' | 'geometricAmbience' | 'geometricPolygons'
+    | 'geometricCode' | 'liquidLight' | 'pulseRidge' | 'halftone' | 'contour'
+    | 'sakura' | 'bfs' | 'coverLiquid' | 'coverPrism' | 'coverFrost'
+    | 'coverHolo' | 'coverVinyl' | 'coverNeon' | 'coverTiltShift' | 'coverParticles'
+    | 'particleSea' | 'coverRidges' | 'coverPixelCrt' | 'coverPixelWarp' | 'coverPixelTiles'
+    | 'coverPixelShuffle' | 'coverPixelRain' | 'coverPixelSkyline';
+export interface LyricsStageGestures { hover?: boolean; wheel?: boolean; drag?: boolean; longPress?: boolean }
 export interface WorkshopLyricsStage {
     type: 'lyricsStage';
+    /** Required for gesture and measurement events. Unique within the page. */
+    id?: string;
+    contextMenu?: WorkshopRowMenuItem[];
     sequence: number;
     height: number;
     offsetMs?: number;
-    layers: { draw: LyricsStageDrawing; keyframes?: LyricsStageKeyframe[] }[];
-    hotspots?: { id: string; rect: [x: number, y: number, width: number, height: number]; action: WorkshopAction }[];
+    dragRegions?: LyricsStageRect[];
+    layers: { draw: LyricsStageDrawing; keyframes?: LyricsStageKeyframe[]; clip?: LyricsStageRect; loopMs?: number;
+        audio?: { band: number; scale?: number; lift?: number; opacity?: number } }[];
+    hotspots?: ({ id: string; rect: LyricsStageRect; followLayer?: number } & (
+        { action: WorkshopAction; gestures?: LyricsStageGestures } |
+        { action?: never; gestures: LyricsStageGestures }
+    ))[];
     click?: WorkshopAction;
 }
 export interface LyricsStageClick {
@@ -133,7 +173,102 @@ export type WorkshopTextNode = { type: 'text'; text: string; role?: 'title' | 'h
 export type WorkshopImageNode = { type: 'image'; image: string; height: number; width?: number; radius?: number;
     alt?: string; contain?: boolean; shadow?: boolean };
 
+export interface ScenePath {
+    moveTo(x:number,y:number):void;
+    lineTo(x:number,y:number):void;
+    quadraticTo(cx:number,cy:number,x:number,y:number):void;
+    cubicTo(cx:number,cy:number,cx2:number,cy2:number,x:number,y:number):void;
+    close():void;
+}
+export interface SceneSpring {
+    readonly value:number;
+    step(target:number, dt:number):number;
+    reset(value?:number):number;
+}
+export interface SceneSliderInput<T = Json> {
+    input:T;
+    /** Normalized coordinates at release, clamped to [0,1]. */
+    x:number; y:number;
+}
+
+/** Coordinates and dimensions in logical pixels. Color values are unsigned 0xRRGGBBAA. */
+export interface SceneDraw {
+    channel(index:0|1|2|3,x:number,y?:number,z?:number,w?:number):void;
+    rect(x:number, y:number, w:number, h:number, color:number, radius?:number): void;
+    gradient(x:number, y:number, w:number, h:number, from:number, to:number, degrees?:number, radius?:number): void;
+    circle(x:number, y:number, r:number, color:number): void;
+    line(x:number, y:number, x2:number, y2:number, color:number, width?:number): void;
+    /** y is the vertical center. Use align 0, 0.5, 1 for left, center, right. */
+    text(text:string, x:number, y:number, size:number, color:number, align?:number, bold?:boolean): void;
+    /** Index into the scene's images. Positive angles rotate clockwise in radians. */
+    image(index:number, x:number, y:number, w:number, h:number, opacity?:number, circle?:boolean, angle?:number): void;
+    /** Source is a normalized rectangle in the atlas. Tint is 0xRRGGBB. */
+    sprite(index:number,x:number,y:number,w:number,h:number,u?:number,v?:number,uw?:number,vh?:number,
+        angle?:number,opacity?:number,tint?:number,additive?:boolean):void;
+    /** Width 0 fills a path. Positive width strokes it. */
+    path(color:number,width:number,trace:(path:ScenePath)=>void):void;
+    clip(x:number,y:number,w:number,h:number,paint:()=>void):void;
+    hit(actionIndex:number, x:number, y:number, w:number, h:number): void;
+    /** Sends a SceneSliderInput to the action once per release. */
+    slider(actionIndex:number,x:number,y:number,w:number,h:number):void;
+}
+
+export interface SceneFrame<T = Json> {
+    width:number; height:number; time:number; dt:number; position:number;
+    sequence:number; playing:boolean; reducedMotion:boolean;
+    input:{ focused:boolean; pinch:number; touch:boolean; events:Array<{
+        device:'keyboard'|'gamepad'; down:boolean;
+        key:'left'|'right'|'up'|'down'|'confirm'|'space'|'menu'|'pageUp'|'pageDown'
+    }> };
+    pointer:{ x:number; y:number; inside:boolean; down:boolean; clicks:number;
+        pressed:boolean; released:boolean; pressX:number; pressY:number;
+        releaseX:number; releaseY:number; dx:number; dy:number; wheelX:number; wheelY:number };
+    audio:{ bins: number[]; bass:number; mid:number; treble:number };
+    draw:SceneDraw; data:T;
+}
+export interface SceneTransform {
+    x:number; y:number; scale:number; rotation:number; opacity:number;
+    pointerX:number; pointerY:number;
+}
+export type ScenePainter<T> = (frame:SceneFrame<T>, transform:SceneTransform) => void;
+export interface SceneGroup<T = Json> {
+    x:number; y:number; scale:number; rotation:number; opacity:number; visible:boolean;
+    add(paint?:ScenePainter<T>): SceneGroup<T>;
+    remove(): void;
+}
+export interface WorkshopScene<T = Json> {
+    data:T; draw:SceneDraw;
+    onUpdate(callback:(frame:SceneFrame<T>)=>void): void;
+    /** Called before the first frame of a new snapshot on a keyed scene. */
+    onData(callback:(next:T, previous:T)=>void):void;
+    spring(initial:number, frequency?:number):SceneSpring;
+    group(paint?:ScenePainter<T>): SceneGroup<T>;
+    image(index:number, parent?:SceneGroup<T>): SceneGroup<T> & { width:number; height:number; mask:'rect'|'circle' };
+}
+export interface WorkshopSceneNode {
+    /** maxFps 0 follows the display, 1–240 caps sampling. Omit for the default cadence. */
+    type:'scene'; height:number; maxFps?:number; script:string; data?:Json; audio?:boolean;
+    /** pages.scene.viewport: a single root scene in a headless page can fill the main content area.
+     * A click on fullscreenAction (index in actions) toggles native fullscreen locally. */
+    viewport?:boolean; fullscreenAction?:number;
+    /** Unique within this page. Keep the same script and layout position to preserve state. */
+    key?:string;
+    /** Opt in to consuming scroll events inside this surface. */
+    wheel?:boolean;
+    interactive?:boolean;
+    /** One to four WGSL functions, echoPass0 through echoPass3, 8192 bytes total. */
+    gpu?:string[];
+    /** Change to discard the prior GPU frame. An eighth vec3 argument opts a pass into feedback. */
+    historyKey?:string;
+    images?:string[]; actions?:WorkshopAction[];
+}
+
 export type WorkshopNode =
+    | WorkshopSceneNode
+    /** Open an ordinary page as a main workspace. The host retains an exit control. */
+    | { type:'appMount'; page:string; player?:boolean }
+    | { type:'panelMount'; page:string; left?:boolean }
+    | { type:'sceneMount'; slot:'overlay'|'player'|'ribbon'; page:string }
     | { type: 'row'; children: WorkshopNode[]; style?: WorkshopBoxStyle; contextMenu?: WorkshopRowMenuItem[] }
     | { type: 'column'; children: WorkshopNode[]; style?: WorkshopBoxStyle }
     | { type: 'canvas'; height: number; commands: CanvasCommand[] }
@@ -142,7 +277,7 @@ export type WorkshopNode =
     | WorkshopLyricsStage
     /** Root layout body for a main or desktop frame-rendered lyrics page. */
     | { type: 'lyricsFrames'; hostBackdrop?: boolean; alphaMode?: 'straight' | 'premultiplied'; liveViewport?: boolean }
-    | { type: 'lyricsGpu'; wgsl: string; time?: number; playbackClock?: boolean }
+    | { type: 'lyricsGpu'; wgsl: string; time?: number; playbackClock?: boolean; animationClock?: boolean; lightBackground?: boolean }
     /** Crossfade the previous text or image while the revision changes. Requires pages.keyedTransition. */
     | { type: 'keyedTransition'; id: string; revision: string; node: WorkshopTextNode | WorkshopImageNode;
         enter: WorkshopLayoutMotion; exit: WorkshopLayoutMotion; animateInitial?: boolean }
@@ -183,7 +318,25 @@ export type WorkshopNode =
     | { type: 'progress'; id: string; value?: number | null; color?: string; marker?: number; ring?: number; label?: string }
     | { type: 'rhythmStage' }
     | { type: 'divider' };
+/** The native main-window lyric list. Settings are local to this view. */
+export interface WorkshopLyricsReader {
+    rect: LyricsStageRect;
+    align?: 'left' | 'center' | 'right';
+    size?: number;
+    rowHeight?: number;
+    ink?: string;
+    contextOpacity?: number;
+}
 export interface WorkshopLayout {
+    /** pages.windowShortcuts. Up to 8 plain a–z keys plus space in a focused plugin window or viewport scene outside text editors. */
+    windowShortcuts?: Record<string,WorkshopAction>;
+    /** pages.workspaceLayout. Dark palette includes native fields and their caret. */
+    darkSurface?: boolean;
+    /** Standalone page with a required header and host-provided back button. */
+    immersive?: boolean;
+    /** Up to 16 section buttons, arranged horizontally in narrow windows. */
+    navigation?: Extract<WorkshopNode, {type:'button'}>[];
+    lyricsReader?: WorkshopLyricsReader;
     /** Change the key to reset scrolling when switching detail, filter or page. */
     key?: string;
     body?: WorkshopNode;
@@ -369,7 +522,32 @@ export interface WorkshopMvStreams {
 }
 
 export interface SourceKey { plugin: string; provider: string }
-export interface SourceDescriptor extends SourceKey { title: string; browse: boolean }
+export interface SourceDescriptor extends SourceKey {
+    title: string;
+    browse: boolean;
+    capabilities?: { session: boolean; stream: boolean; detail: boolean; albumShelf: boolean; trackLike: boolean };
+}
+export type SourceSessionAction =
+    | { type: 'status' | 'restore' | 'signIn' | 'signOut' | 'refresh' }
+    | { type: 'selectQuality'; quality: string };
+export interface SourceSession {
+    readonly state: 'guest' | 'signedOut' | 'signedIn' | 'pending';
+    readonly accountId?: string;
+    readonly qualities?: readonly { readonly id: string; readonly title: string }[];
+    readonly quality?: string;
+}
+export interface SourceContext { session?: SourceSession; quality?: string }
+export interface SourceStream {
+    mime: string;
+    /** Total encoded bytes. Omit for sequential streams without random access. */
+    size?: number;
+    /** Independent concurrent reads. Return up to length bytes, or null at sequential EOF. */
+    read(request: { offset: number; length: number; signal: AbortSignal }): Awaitable<Uint8Array | null>;
+    close?(): Awaitable<void>;
+}
+export type SourceStreamTrack = Omit<StreamTrack, 'url' | 'bearer'> & {
+    stream: SourceStream; url?: never; bearer?: never;
+};
 export interface SourceCollection { id: string; title: string; kind: 'album' | 'playlist' | 'folder'; coverUrl?: string; itemCount?: number }
 export interface SourceCatalogPage { tracks: TrackReference[]; collections: SourceCollection[]; hasMore: boolean }
 export interface SourcePageOptions { page?: number; pageSize?: number }
@@ -445,18 +623,19 @@ export type SourceCollectionPlayback =
     | { state: 'error'; error: string };
 
 export interface SearchSource {
-    search(request: { query: string; page: number; pageSize: number; signal: AbortSignal }):
+    session?(request: SourceSessionAction & { signal: AbortSignal }): Awaitable<SourceSession>;
+    search(request: SourceContext & { query: string; page: number; pageSize: number; signal: AbortSignal }):
         Awaitable<{ tracks: TrackReference[]; hasMore?: boolean }>;
-    browse?(request: { collectionId: string | null; page: number; pageSize: number; signal: AbortSignal }):
+    browse?(request: SourceContext & { collectionId: string | null; page: number; pageSize: number; signal: AbortSignal }):
         Awaitable<{ tracks: TrackReference[]; collections?: SourceCollection[]; hasMore?: boolean }>;
     /** Serve the native detail header and artist albums. Browse the same collectionId for tracks. */
-    detail?(request: SourceDetailRequest): Awaitable<SourceDetailOverview | SourceDetailAlbums>;
+    detail?(request: SourceContext & SourceDetailRequest): Awaitable<SourceDetailOverview | SourceDetailAlbums>;
     /** Match the local detail metadata and provide a small set of source releases. Requires detail and browse. */
-    albumShelf?(request: SourceAlbumShelfRequest): Awaitable<SourceAlbumShelf>;
+    albumShelf?(request: SourceContext & SourceAlbumShelfRequest): Awaitable<SourceAlbumShelf>;
     /** Read when liked is omitted. Resolve writes after the remote service confirms them. */
-    trackLike?(request: { providerTrackId: string; liked?: boolean; signal: AbortSignal }):
+    trackLike?(request: SourceContext & { providerTrackId: string; liked?: boolean; signal: AbortSignal }):
         Awaitable<{ liked: boolean } | null>;
-    resolve(request: { providerTrackId: string; needArtwork?: boolean; signal: AbortSignal }): Awaitable<StreamTrack>;
+    resolve(request: SourceContext & { providerTrackId: string; needArtwork?: boolean; signal: AbortSignal }): Awaitable<StreamTrack | SourceStreamTrack>;
 }
 
 interface TagLookup {
@@ -489,6 +668,8 @@ interface TagRegistry {
 }
 
 interface HostDescription {
+    workspaceComponents?: WorkspaceComponent[];
+    workspaceShortcuts?: WorkspaceShortcut[];
     features: string[];
     protocol: number;
     commands: string[];
@@ -1237,6 +1418,18 @@ export interface WorkshopLyricsCandidate {
     artist: string;
     album?: string;
     durationSeconds?: number;
+    /** The provider may recommend one candidate for automatic use. */
+    recommended?: boolean;
+    review?: {
+        score: number;
+        reason?: 'similarSearch' | 'incompleteTags' | 'ambiguous' | 'versionConflict' | 'durationMismatch' | null;
+        previewLines?: string[];
+        durationDeltaSeconds?: number;
+        titleScore?: number;
+        artistScore?: number;
+        versionScore?: number;
+        hasWordTiming?: boolean;
+    };
     syncedLyrics?: string;
     plainLyrics?: string;
     karaokeLyrics?: string;
@@ -1248,6 +1441,9 @@ export interface WorkshopLyricsCandidate {
 export type LyricsDocumentFormat = 'lrc' | 'ttml' | 'txt';
 
 export interface WorkshopTrackLyrics {
+    /** An explicit removal or other protected empty document is not missing. */
+    missingLyrics?: boolean;
+    canUpgradeWordTiming?: boolean;
     kind: 'empty' | 'plain' | 'synced' | 'instrumental';
     title: string;
     artist: string;
@@ -1280,6 +1476,28 @@ export interface CurrentLyricsDocument {
     document: WorkshopTrackLyrics | null;
 }
 
+export interface LyricsTimeline {
+    /** Timed, nonblank lines in stable time order, retaining the original line objects. */
+    readonly lines: ReadonlyArray<WorkshopTrackLyrics['lines'][number]>;
+    readonly offsetMs: number;
+    /** Last line started at this playback position, or -1 before the first line. */
+    indexAt(positionSeconds: number): number;
+    /** Last started line plus bounded neighbours, including simultaneous vocals. */
+    windowAt(positionSeconds: number, options?: { before?: number; after?: number }): {
+        timeMs: number; index: number; nextInMs: number | null;
+        rows: { line: WorkshopTrackLyrics['lines'][number]; index: number; distance: number;
+            active: boolean; progress: number; wordIndex: number; wordProgress: number }[];
+    };
+    /** Playback position with the offset removed, or null for an invalid index. */
+    seekSeconds(index: number): number | null;
+    /** Relative to a shared anchor. Pass the timeline offset to the stage once. */
+    scrollFrames(index: number, options?: { radius?: number; spacing?: number; durationMs?: number;
+        inactiveScale?: number; inactiveOpacity?: number; blur?: number;
+        easing?: LyricsStageKeyframe['easing'] }): LyricsStageKeyframe[];
+}
+
+export type LyricsViewRect = [x: number, y: number, width: number, height: number];
+
 export interface LyricsViewLayout {
     /** Stable across updates to this mounted view. A reopened view gets a new ID. */
     surfaceId?: string;
@@ -1297,6 +1515,15 @@ export interface LyricsViewLayout {
     pixelHeight?: number;
     insetTop: number;
     insetBottom: number;
+    /** Main surface only. Stable full-window logical coordinates, even while buttons hide. */
+    safeArea?: {
+        top: number;
+        bottom: number;
+        backButton: LyricsViewRect;
+        cornerControls: LyricsViewRect;
+        /** Blank space here can move the window. Null in fullscreen. */
+        dragRegion: LyricsViewRect | null;
+    };
     /** Whether this contribution requested a background that spans the entire lyrics surface. */
     fullBleed?: boolean;
     fullscreen: boolean;
@@ -1307,7 +1534,7 @@ export interface LyricsViewLayout {
     reducedMotion: boolean;
     /** Minimum time between frame publications, including fractional milliseconds for rates such as 90 Hz. */
     frameIntervalMs: number | null;
-    /** Set for renderFrames. True when the main lyrics background is painted by ECHO. */
+    /** True when the main lyrics background is painted by ECHO. */
     hostBackdrop?: boolean;
     preferences: {
         fontSize: number | null; secondaryFontSize: number | null; romanizationFontSize: number | null;
@@ -1347,7 +1574,7 @@ export interface CoverPalette {
 
 export type EnrichmentTag = 'Title' | 'Artist' | 'Album' | 'AlbumArtist' | 'Genre' | 'Year' | 'Track' | 'Disc';
 
-export type EnrichmentKind = 'tags' | 'cover' | 'lyrics';
+export type EnrichmentKind = 'tags' | 'cover' | 'lyrics' | 'lyricsTiming';
 
 export interface EnrichmentTrack {
     id: string;
@@ -1357,6 +1584,11 @@ export interface EnrichmentTrack {
     duration: number;
     missingCover: boolean;
     missingLyrics: boolean;
+    /** With lyricsTiming, ordinary lyrics eligible for a guarded timing upgrade. */
+    canUpgradeWordTiming?: boolean;
+    /** Opaque identity for guarded lyrics edits. Available on accessible local lyrics scans. */
+    identity?: string;
+    instrumental?: boolean;
     missingTags: EnrichmentTag[];
     fileTagsWritable: boolean;
     accessible: boolean;
@@ -1365,6 +1597,8 @@ export interface EnrichmentTrack {
 export interface EnrichmentPage {
     tracks: EnrichmentTrack[];
     next: string | null;
+    revision?: string;
+    removed?: string[];
 }
 
 export interface EnrichmentTagChange {
@@ -1381,7 +1615,7 @@ export interface EnrichmentTagOutcome {
     originalSyncError: string | null;
 }
 
-export type WorkshopProviderLyrics = Omit<WorkshopLyricsCandidate, 'title' | 'artist' | 'album' | 'durationSeconds'>;
+export type WorkshopProviderLyrics = Omit<WorkshopLyricsCandidate, 'title' | 'artist' | 'album' | 'durationSeconds' | 'review' | 'recommended'>;
 
 export interface WorkshopNetworkOptions {
     /** Accept, Accept-Language, Content-Type, Referer, Origin and User-Agent. */
@@ -1524,7 +1758,137 @@ export interface SurfaceActionResult {
     notice?: string;
 }
 
+export type WorkshopEventName = 'playback.changed'|'playback.trackChanged'|'queue.changed'|'library.changed'
+    |'audio.analysis'|'library.likedChanged'|'sleepTimer.tick'|'queue.saved.changed'|'artwork.artistChanged'
+    |'audio.signalPathChanged'|'lyrics.changed'|'playback.clock'|'artwork.paletteChanged'
+    |'playback.transportChanged'|'artwork.currentChanged';
+export interface WorkshopJobOptions {
+    needs?:string[]; runOnStart?:boolean; intervalMs?:number; timeoutMs?:number; retries?:number;
+}
+export type WorkshopCalendarOptions = Omit<WorkshopJobOptions,'intervalMs'|'runOnStart'> & {
+    /** Bump to discard the previous schedule and checkpoints. */
+    revision?:number;
+} & ({at:number;daily?:never;weekdays?:never} | {daily:string;weekdays?:number[];at?:never});
+export interface WorkshopScheduledTrigger extends WorkshopJobTrigger {
+    /** Epoch milliseconds of the due occurrence, null for a manual run. */
+    scheduledFor:number|null;
+    /** Await sequentially. Keep results JSON serializable and writes idempotent. */
+    step<T extends Json>(name:string, run:()=>Awaitable<T>):Promise<T>;
+}
+export interface WorkshopMessageTrigger extends WorkshopJobTrigger {
+    topic:string; callerPluginId:string; reason:'event'; value:Json;
+}
+export interface WorkshopJobTrigger {
+    reason:'start'|'manual'|'event'|'timer'; signal:AbortSignal; attempt:number; event?:WorkshopEventName; value?:Json;
+}
+export interface WorkshopJobStatus {
+    id:string; status:'idle'|'running'|'queued'|'paused'|'failed'|'cancelling'|'blocked';
+    runs:number; failures:number; skipped:number; pending:boolean; lastMs?:number; error?:string|null;
+    calendar?:{nextAt:number|null;failed:boolean;completedSteps:string[]};
+    topic?:string;
+    needs:string[]; reason?:WorkshopJobTrigger['reason']; intervalMs?:number; event?:WorkshopEventName;
+}
+export interface WorkshopDependency {
+    id:string; service:string; major:number; provider?:string; optional:boolean;
+    status:'unknown'|'ready'|'missing'|'ambiguous'; target:string|null;
+}
+export interface WorkshopRuntimeReport {
+    hooks:{name:string;count:number}[];
+    pluginId:string; events:string[]; pending:number; pages:string[]; commands:string[]; activeInvocations:number;
+    tasks:WorkshopJobStatus[]; dependencies:WorkshopDependency[]; trace:{at:number;kind:string;id:string}[];
+}
+type WorkshopChild = WorkshopNode | WorkshopNode[] | null | undefined | false;
+type WorkshopNodeOptions<T extends WorkshopNode['type'], K extends string = never> =
+    Partial<Omit<Extract<WorkshopNode,{type:T}>,'type'|K>>;
+export interface WorkshopUI {
+    text(value:string|number,role?:WorkshopTextNode['role'],options?:WorkshopNodeOptions<'text','text'|'role'>):WorkshopTextNode;
+    button(label:string,method:string,input?:Json,options?:WorkshopNodeOptions<'button','action'>):WorkshopNode;
+    field(id:string,options?:WorkshopNodeOptions<'field','id'>):WorkshopNode;
+    icon(glyph:WorkshopGlyph,options?:WorkshopNodeOptions<'icon','glyph'>):WorkshopNode;
+    image(image:string,height:number,options?:WorkshopNodeOptions<'image','height'|'image'>):WorkshopImageNode;
+    row(style:WorkshopBoxStyle,...nodes:WorkshopChild[]):WorkshopNode;
+    column(style:WorkshopBoxStyle,...nodes:WorkshopChild[]):WorkshopNode;
+    toolbar(...nodes:WorkshopChild[]):WorkshopNode;
+    group(title:string,...nodes:WorkshopChild[]):WorkshopNode;
+    stat(label:string,value:string|number):WorkshopNode;
+    line(title:string,detail?:string|null,...actions:WorkshopChild[]):WorkshopNode;
+    link(page:string,label:string,icon?:WorkshopGlyph):WorkshopNode;
+    app(page:string,player?:boolean):WorkshopNode;
+    panel(page:string,left?:boolean):WorkshopNode;
+    page(title:string,key:string,layout:WorkshopLayout,fields?:WorkshopField[]):WorkshopPage;
+    list<T>(items:T[],render:(item:T,index:number)=>WorkshopNode):NonNullable<WorkshopLayout['grid']>;
+    component<P>(render:(props:P,children:WorkshopNode[])=>WorkshopNode):(props:P,...nodes:WorkshopChild[])=>WorkshopNode;
+}
+
+export type WorkspaceRoute = 'home'|'history'|'library'|'folders'|'bands'|'genres'|'mv'|'queue'|'dsp'|'listen'|'online'|'workshop'|'settings'|'other';
+export type WorkspaceTarget = 'home'|'history'|'songs'|'albums'|'artists'|'playlists'|'folders'|'bands'|'genres'|'queue';
+export type WorkspaceShortcut = 'key.queue'|'key.home'|'key.library'|'key.albums'|'key.artists'|'key.playlists'|'key.folders'|'key.history'|'key.genres'|'key.search'|'key.liked'|'key.online'|'key.radio'|'key.locate'|'key.filter'|'key.sort';
+export type WorkspaceComponent = 'artist.hero'|'artist.tabs'|'album.hero'|'album.toolbar'|'playlist.hero'|'playlist.toolbar'|'track.hero'|'genre.hero'|'folder.hero'|'folder.toolbar'|'library.header'|'library.results'|'home'|'history'|'queue'|'folders'|'genres'|'bands'|'library'|'listen'|'mv'|'online'|'home.hero'|'home.overview'|'home.recent'|'home.discovery'|'home.insights'|'home.progress'|'home.explore'|'history.header'|'history.stats'|'history.ranks'|'artist.intro'|'artist.listening'|'artist.relationships'|'artist.collaborations'|'artist.tracks'|'artist.concerts'|'album.actions'|'genre.details'|'track.details'|'track'|'radio.history';
+export type WorkspaceNavigation = Readonly<{route:WorkspaceRoute;reason:'ready'|'navigation'|'redirect';target:WorkspaceTarget|WorkspaceShortcut|null}>;
+export type WorkspaceToolOptions = {title:string;routes?:WorkspaceRoute[]} & (
+    {mode:'page'|'app';page:string} | {mode:'panel';page:string;left?:boolean}
+    | {mode:'decorate';target:WorkspaceComponent;routes?:never;decoration:
+        {hidden:true} | {hidden?:false;padding?:number;radius?:number;border?:number;background?:number}}
+    | {mode:'component';target:WorkspaceComponent;edge:'before'|'after'|'replace'|'overlay';page:string;height?:number;routes?:never}
+    | {mode:'header'|'footer';page:string;height?:number}
+    | {mode:'shortcut';page:string;target:WorkspaceShortcut;routes?:never}
+    | {mode:'replace';page:string;target:WorkspaceTarget;routes?:never});
+export interface WorkshopWorkspace {
+    components(): readonly WorkspaceComponent[];
+    shortcuts(): readonly WorkspaceShortcut[];
+    register(id:string,options:{title:string;mode:'handler';target:WorkspaceShortcut},
+        run:(ctx:{target:WorkspaceShortcut;route:WorkspaceRoute;signal:AbortSignal})=>Awaitable<string|void>):void;
+    register(id:string,options:WorkspaceToolOptions):void;
+    register(id:string,options:{title:string;mode:'action';routes?:WorkspaceRoute[]},
+        run:(ctx:{route:WorkspaceRoute;signal:AbortSignal})=>Awaitable<string|void>):void;
+    onNavigate(callback:(event:WorkspaceNavigation)=>Awaitable<void>):()=>void;
+    current():WorkspaceNavigation|null;
+}
+export type WorkshopHookKind='host'|'command'|'action'|'filter';
+export type WorkshopHookDecision={op:'pass'}|{op:'replace'|'return';value:Json};
+export type WorkshopHookRequest=Readonly<{kind:WorkshopHookKind;name:string;input:Json|undefined;signal?:AbortSignal;callerPluginId?:string}>;
 export interface WorkshopContext {
+    readonly workspace:WorkshopWorkspace;
+    readonly hooks:{
+        provide(name:string,major:number,options:{from:string},handler:(input:Json,meta:{callerPluginId:string;signal:AbortSignal})=>Awaitable<WorkshopHookDecision>):void;
+        connect(kind:WorkshopHookKind,name:string,endpoint:{provider:string;hook:string;major:number}):void;
+        filter(name:string,input:Json,signal?:AbortSignal):Promise<Json>;
+        use(kind:WorkshopHookKind,name:string,handler:(request:WorkshopHookRequest,next:(replacement?:Json)=>Promise<unknown>)=>unknown):void;
+    };
+    readonly ui:WorkshopUI;
+    readonly tasks:{
+        register(id:string,options:WorkshopJobOptions,run:(trigger:WorkshopJobTrigger)=>Awaitable<void>):void;
+        schedule(id:string,options:WorkshopCalendarOptions,run:(trigger:WorkshopScheduledTrigger)=>Awaitable<void>):void;
+        flush():Promise<void>;
+        onChanged(listener:(jobs:WorkshopJobStatus[])=>Awaitable<void>):()=>void;
+        list():WorkshopJobStatus[];
+        run(id:string):void;
+        pause(id:string):void;
+        resume(id:string):void;
+        cancel(id:string):void;
+    };
+    readonly automation:{
+        onMessage(topic:string,major:number,id:string,options:Omit<WorkshopJobOptions,'intervalMs'|'runOnStart'> & {
+            from:string; debounceMs?:number; when?:(value:Json)=>boolean;
+        },run:(trigger:WorkshopMessageTrigger)=>Awaitable<void>):void;
+        on(event:WorkshopEventName,id:string,options:WorkshopJobOptions & {
+            initial?:boolean; debounceMs?:number; when?:(value:Json)=>boolean;
+        },run:(trigger:WorkshopJobTrigger)=>Awaitable<void>):void;
+    };
+    readonly dependencies:{
+        declare(id:string,options:{service:string;major:number;provider?:string;optional?:boolean}):void;
+        list():WorkshopDependency[];
+        refresh():Promise<WorkshopDependency[]>;
+        call(id:string,input:Json):Promise<Json>;
+    };
+    readonly bus:{
+        on(topic:string,major:number,handler:(value:Json,meta:{callerPluginId:string;signal:AbortSignal})=>Awaitable<void>):void;
+        publish(topic:string,major:number,value:Json):Promise<{pluginId:string;delivered:boolean}[]>;
+    };
+    readonly inspector:{
+        snapshot():WorkshopRuntimeReport;
+        register(pageId?:string):void;
+    };
     readonly compute: {
         /** Runs echo_process(float* data, unsigned count) in a separate CUDA worker process. */
         getCudaStatus(options?: { signal?: AbortSignal }): Promise<{
@@ -1540,6 +1904,12 @@ export interface WorkshopContext {
     readonly contentRoot: string;
     readonly dataRoot: string;
     hostInvoke(method: 'host.describe'): Promise<HostDescription>;
+    /** Local Workshop page actions only. Index a user-picked song in place. Null on cancel. */
+    hostInvoke(method: 'files.importAudio'): Promise<CatalogEntry | null>;
+    /** Page actions only. The user chooses a JSON destination. */
+    hostInvoke(method:'files.exportJson', input:{suggestedName:string;data:Record<string,Json>}):Promise<{saved:boolean}>;
+    /** From a page action, offer a UTF-8 CSV in dataRoot named .export-<UUID> to the native save dialog. */
+    hostInvoke(method:'files.exportCsv', input:{suggestedName:string;temporary:string}):Promise<{saved:boolean}>;
     /** Opens a native picker from a page action. Reads one JSON object up to 2 MiB. Null on cancel. */
     hostInvoke(method: 'files.importJson'): Promise<Record<string, Json> | null>;
     hostInvoke(method: string, input?: Json): Promise<Json>;
@@ -1560,6 +1930,11 @@ export interface WorkshopContext {
         /** Public HTTPS, same-host redirects, ECHO proxy and offline policy. */
         request(url: string, options?: WorkshopNetworkOptions): Promise<WorkshopNetworkResponse>;
     };
+    readonly podcasts: {
+        registerDirectory(id: string, descriptor: Descriptor, search: (request: {
+            query: string; limit: number; signal: AbortSignal;
+        }) => Awaitable<{ title: string; author?: string; feedUrl: string }[]>): void;
+    };
     readonly lyrics: {
         providers(): Promise<{ plugin: string; provider: string; title: string }[]>;
         /** Requires lyrics:match. The default lookup selects another enabled provider. */
@@ -1568,21 +1943,36 @@ export interface WorkshopContext {
         applyProvider(target: { expectedSequence: number }, lyrics: WorkshopProviderLyrics | ProviderLyricsMatch): Promise<null>;
         editCurrent(expectedSequence: number, edit: CurrentLyricsEdit): Promise<null>;
         /** Converts document text to stage runs while preserving spaces and punctuation. */
-        stageRuns(line: LyricLine): LyricsStageRun[];
-        registerProvider(id: string, descriptor: Descriptor, lookup: (request: {
+        stageRuns(line: Pick<LyricLine, 'text'> & Partial<Pick<LyricLine, 'words' | 'timeMs' | 'endMs'>>): LyricsStageRun[];
+        /** Available with lyrics.timeline. Rebuild when the document or offset changes. */
+        createTimeline(document: WorkshopTrackLyrics | null, options?: { extraOffsetMs?: number }): LyricsTimeline;
+        /** Enable title and artist matching. Defaults to false for plugins with audio sources. */
+        registerProvider(id: string, descriptor: Descriptor & { matching?: boolean; ranked?: boolean }, lookup: (request: {
             track: { trackId: string | null; title: string; artist: string; album: string | null; durationSeconds: number | null };
             signal: AbortSignal;
             automatic: boolean;
             /** Source requested a lookup by its stable track ID. */
             exact: boolean;
+            threshold?: number;
+            preview?: (lines: LyricLine[]) => void;
         }) => Awaitable<WorkshopLyricsCandidate[]>): void;
         get(trackId?: string): Promise<WorkshopTrackLyrics | null>;
         /** Read the current document, optionally rejecting a stale sequence or revision. */
         getCurrent(expected?: { sequence?: number; revision?: number }): Promise<CurrentLyricsDocument>;
-        matchAmll(sequence: number): Promise<{ matched: boolean }>;
+        matchCurrent(sequence: number, source: { plugin: string; provider: string }): Promise<{ matched: boolean }>;
         onChanged(listener: (state: CurrentLyricsState) => Awaitable<void>): () => void;
         /** Saves a provider result only while the track has no lyrics or explicit edit. */
         fillMissing(trackId: string, lyrics: WorkshopProviderLyrics): Promise<null>;
+        /** Requires lyrics.upgradeWordTiming. Rechecks both documents before saving. */
+        upgradeWordTiming(trackId: string, lyrics: WorkshopProviderLyrics): Promise<null>;
+        /** Local track identity and permission to fill or upgrade. An inconclusive read rejects. */
+        inspectCompletion(trackId: string, upgrade?: boolean): Promise<{
+            identity: string; title: string; artist: string; album: string | null; duration: number; allowed: boolean;
+        }>;
+        /** Reuse the same token on retry. Undo only if the saved document is still current. */
+        revise(request: { trackId: string; token: string; identity: string } & (
+            { undo: true } | { lyrics: WorkshopProviderLyrics; upgrade?: boolean; manual?: boolean; requireWords?: boolean }
+        )): Promise<null>;
         applyCustom(trackId: string, text: string, format?: LyricsDocumentFormat): Promise<WorkshopTrackLyrics>;
         setOffset(trackId: string, offsetMs: number): Promise<WorkshopTrackLyrics>;
         setCurrentOffset(offsetMs: number): Promise<WorkshopTrackLyrics>;
@@ -1617,7 +2007,7 @@ export interface WorkshopContext {
              * Checks up to 128 local tracks from an exclusive cursor. With library.enrichment.scanKinds,
              * `kinds` limits the checks; kinds left out are reported as not missing.
              */
-            scan(after?: string | null, options?: { kinds?: EnrichmentKind[] }): Promise<EnrichmentPage>;
+            scan(after?: string | null, options?: { kinds?: EnrichmentKind[]; changesSince?: string }): Promise<EnrichmentPage>;
             /** Fills empty file tags, or embeds a cover if the track lacks one. */
             fillTags(trackId: string, change: EnrichmentTagChange): Promise<EnrichmentTagOutcome>;
         };
@@ -1625,6 +2015,8 @@ export interface WorkshopContext {
         onFavoritesChanged(listener: (event: LibraryChange) => Awaitable<void>): () => void;
         query(options?: CatalogQuery): Promise<CatalogPage>;
         track(id: string, source?: CatalogSource): Promise<CatalogEntry>;
+        /** Native local Workshop only. No single file for CUE tracks or offline fixtures. */
+        localAudioFile(id: string, source?: CatalogSource): Promise<string | null>;
         summary(): Promise<LocalCatalogSummary>;
         album(id: string): Promise<LocalCatalogAlbum | null>;
         albumForTrack(trackId: string): Promise<LocalCatalogAlbum | null>;
@@ -1911,11 +2303,14 @@ export interface WorkshopContext {
                 /** Package-relative PNG at most 1 MiB and 1920 × 1080. Requires pages.lyricsStyles.preview. */
                 lyricsStylePreview?: string;
                 lyricsPreset?: WorkshopLyricsPreset;
-                renderFrames?: (request: LyricsFrameRequest) => Awaitable<void> } & (
-                { transparent?: boolean; fullBleed?: never } |
-                { transparent?: false; fullBleed: { background: string; ownsTransport?: boolean } }
+                renderFrames?: (request: LyricsFrameRequest) => Awaitable<void>;
+                onStageEvent?: (event: LyricsStageEvent) => Awaitable<void>;
+                transparent?: boolean; lyricsBackdrop?: LyricsBackdrop } & (
+                { lyricsControls?: string; fullBleed?: { background: string; ownsTransport?: false } } |
+                { lyricsControls?: never; fullBleed: { background: string; ownsTransport?: boolean } }
             ) |
-            { presentation: 'desktop-lyrics'; window?: never; transparent?: boolean; permissions?: LyricsViewPermission[]; settingsPage?: string;
+            { presentation: 'desktop-lyrics'; window?: never; transparent?: boolean;
+                onStageEvent?: (event: LyricsStageEvent) => Awaitable<void>; permissions?: LyricsViewPermission[]; settingsPage?: string;
                 lyricsStyle?: boolean; lyricsStylePreview?: string;
                 renderFrames?: (request: LyricsFrameRequest) => Awaitable<void> } |
             { presentation: 'companion-lyrics'; window?: never; transparent?: boolean; permissions?: LyricsViewPermission[]; settingsPage?: string;
@@ -1946,7 +2341,16 @@ export interface WorkshopContext {
         list(): Promise<SourceDescriptor[]>;
         search(source: SourceKey, query: string, options?: SourcePageOptions): Promise<SourceCatalogPage>;
         browse(source: SourceKey, collectionId?: string | null, options?: SourcePageOptions): Promise<SourceCatalogPage>;
-        registerProvider(id: string, descriptor: Descriptor & { placement?: 'playlists'; albumShelfTitle?: string }, handlers: SearchSource): void;
+        /** Local providers only. Never include credentials in the returned snapshot. */
+        session(id: string, action?: SourceSessionAction, signal?: AbortSignal): Promise<SourceSession>;
+        registerProvider(id: string, descriptor: Descriptor & { placement?: 'playlists'; albumShelfTitle?: string; stream?: boolean }, handlers: SearchSource): void;
+    };
+    readonly services: {
+        register(name:string, major:number, descriptor:Descriptor, run:(input:Json, context:{
+            callerPluginId:string; signal:AbortSignal;
+        }) => Awaitable<Json>):void;
+        providers(name:string, major:number):Promise<{pluginId:string; title:string}[]>;
+        invoke(pluginId:string, name:string, major:number, input?:Json):Promise<Json>;
     };
     readonly commands: {
         /** Commands registered in the connected Core, or this host in single-process mode. */

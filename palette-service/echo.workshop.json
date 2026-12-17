@@ -1,0 +1,6 @@
+{
+    "type":"echo-workshop-item","schemaVersion":1,
+    "id":"community.afterglow","title":"晚霞调色板 · Afterglow","version":"0.1.0",
+    "content":{"kind":"plugin-package"},
+    "gpui":{"protocol":1,"entry":"plugin.mjs","requires":{"features":["services.versioned"]}}
+}

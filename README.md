@@ -1,5 +1,9 @@
 # ECHO GPUI Workshop 插件协议 1
 
+[场景工作室](studio/README.md)提供可视化图层编辑器、WGSL 背景、键盘与手柄操作、触控、播放栏替换和悬浮显示。用 `node sdk.mjs init my-studio --template studio` 创建工程。可搭配[独立调色板插件](palette-service/plugin.mjs)试用版本化服务。
+
+[场景运行时与星轨模板](scene/README.md)支持自定义逐帧绘制、图层、频谱和交互。运行 `node sdk.mjs init my-orbit --template scene` 创建示例。
+
 [全部开发者 SDK](SDK.md) · [下载](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest) · [反馈与讨论](https://github.com/Moekotori/echo-gpui-workshop-sdk/issues) · [English quickstart](README.en.md)
 
 开发自制播放器、歌单工具或音源服务可从[独立应用 SDK](#独立应用-sdk)开始，示例覆盖[注册能力](#独立应用提供音源和服务)和[实时发现](#订阅可用音源和服务命令)。
@@ -155,11 +159,13 @@ node sdk.mjs preview mv-source --mv catalog --track '{"title":"Flower","artist":
 
 ### 自动 LRC 歌词源
 
-用 `node sdk.mjs init my-lyrics community.yourname.lyrics --template lrc-source` 创建项目，也可直接运行 [LRCLIB 示例](lrc-source/plugin.mjs)。支持此接口的宿主在「设置 → 歌词 → 显示与字体」中提供「自动歌词源」。先在「插件」中运行并授权项目，再在设置中选择注册的来源。选择即开启自动匹配；已安装且获准的版本会在下次启动时随选择恢复，开发会话需重新运行。
+用 `node sdk.mjs init my-lyrics community.yourname.lyrics --template lrc-source` 创建项目，也可直接运行 [LRCLIB 示例](lrc-source/plugin.mjs)。在「插件」中授权并运行项目。至少一个运行中的插件注册支持匹配的歌词来源后，「设置 → 歌词设置」才会显示「网络匹配」标签。在该标签的「自动歌词源」中选择注册的来源即可开启自动匹配。停用最后一个来源插件后，宿主会隐藏匹配入口。只有在插件管理中已启用的版本才会在下次启动时恢复，开发会话需重新运行。
+
+同时注册音源的插件默认只按曲目 ID 取词。若也支持按曲名和艺人搜索，请在对应歌词源的注册参数中传入 `{ title, matching: true }`。独立歌词源默认支持匹配，可用 `matching: false` 关闭。
 
 在 `activate(context)` 中调用 `context.lyrics.registerProvider(id, { title }, async ({ track, signal }) => candidates)`。宿主按插件 ID 和来源 ID 区分来源，更新插件时应保持两者稳定。用曲名、艺人查询自己的目录，将 `signal` 传给网络请求。每个候选使用来源记录的 `title` 和 `artist`。主歌词可用 `syncedLyrics`（LRC）、`karaokeLyrics`（逐字）或 `plainLyrics`，也可附带 `translationLyrics` 和 `romanizationLyrics`。纯音乐返回 `instrumental: true`。有专辑和时长时再给出 `album`、`durationSeconds`。回调的 `automatic` 区分切歌自动查询与手动查找。返回空数组表示无匹配。每次最多接收 24 个候选，每个歌词文本字段上限 512 KiB，候选合计上限 768 KiB。
 
-切到带曲名、艺人和时长且缺少歌词的歌曲时，宿主只查询选定的自动源，评分通过后采用 LRC。已有歌词、手动编辑和纯音乐标记优先。关闭自动网络歌词匹配、停用插件或关闭网络后，自动查询停止。可用 `echo-gpui --workshop test my-lyrics` 确认注册，再用桌面版切歌验证匹配。
+插件自行搜索并排序。需要自动采用时，在唯一推荐的候选上返回 `recommended: true` 和 `review: { score: 0.92 }`。分数范围为 0 到 1，可从回调读取用户的 `threshold`。耗时较长的多源匹配可在注册时传 `ranked: true`。曲名、艺人和时长齐全，且推荐无冲突、分数达到门槛时，宿主才自动采用。未提供推荐的旧插件仍可手选。已有歌词、手动编辑和纯音乐标记优先。关闭自动网络歌词匹配、停用插件或关闭网络后，自动查询停止。可用 `echo-gpui --workshop test my-lyrics` 确认注册，再用桌面版切歌验证匹配。
 
 ### 艺术家头像
 
@@ -204,6 +210,16 @@ export function activate({ actions, playback, library }) {
     });
 }
 ```
+
+[ChroMAI 写谱](chromai/README.md) 演示右键单曲后调用 `library.localAudioFile(track.id, track.source)`。原生插件可在 `gpui.requires.commands` 声明 `library.localAudioFile`，返回本机曲库索引的绝对路径。CUE 分轨、无记录和离线样例返回 `null`，非 Local 来源及独立 Core 拒绝调用。使用前请检查文件是否仍可读取。
+
+工坊场景可在清单声明 `pages.scene.maxFps`。场景节点的 `maxFps` 为 0 时跟随显示器，1–240 时限制场景采样率，省略时保留原有刷新节奏。
+
+声明 `pages.scene.viewport` 可让独立页的 `layout.body` 直接使用 `viewport: true` 的场景。配合 `hideHeader: true` 和 `escape` 返回动作可收起侧栏和播放栏。`fullscreenAction` 填写场景 actions 数组下标，点击对应命中区切换原生窗口全屏。视口场景脚本上限为 192 KiB，普通场景为 96 KiB。
+
+声明 `pages.workspaceLayout` 后，`layout.immersive` 可使具有 `header` 的独立页铺满主工作区，保留宿主返回按钮。`layout.darkSurface` 为页面、控件和输入框启用局部深色配色。`layout.navigation` 最多容纳 16 个分组按钮，空间足够时在左侧排列，窄窗口移到内容上方。
+
+声明 `pages.windowShortcuts` 后，独立窗口和主窗口中的全屏场景页可用 `layout.windowShortcuts` 将最多 8 个小写英文字母和空格键（`space`）映射到页面动作。主窗口仅在隐藏页头、提供返回动作且无编辑框的 `viewport` 场景下启用。仅响应当前窗口内无修饰键的按下事件，跳过长按重复、文本输入框与上下文菜单。`escape` 动作可用于从详情页返回。
 
 回调收到 `track` 与 `signal`。播放栏动作收到当前播放快照中的曲目或 `null`。右键动作收到选中曲目的 `id`、`source`、`title`、`artist`、`album` 和 `durationSeconds`，可用 `localOnly: true` 采用宿主现有的本机曲目过滤。回调可返回 `{ notice }` 显示提示，或返回 `{ page: 'my-page' }` 打开本插件注册的页面。可用 `node sdk.mjs preview my-plugin --player-action bookmark` 或 `--track-action versions` 调用单个动作。离线数据支持读取，包含写入的动作可在实际宿主验证。
 
@@ -287,6 +303,118 @@ node sdk.mjs preview my-shelf --action page.action.open
 
 预览同样支持页脚、浮层、嵌套按钮、行菜单和列表续载动作。预览虚拟列表的 `window.request` 时默认使用当前切片的 `offset` 作为 `index`，也可用 `--input` 提供含目标索引的完整动作数据。
 
+### 原生页面组件与跨插件拦截
+
+打开「插件 → 创作 → 在界面中选取组件」，也可以用插件工具栏的「选取组件」。进入目标页面，点击标出的名称。可在「曲目信息」与「播放控制」之间切换，查看当前歌曲和歌手。预览中的播放按钮会操作本机播放会话。用加减按钮以 8 个逻辑像素为一步调节高度，范围为 64–200，实际高度受窗口空间限制。整页替换填满内容区。点「看原界面」暂时还原目标，再点「回到预览」继续调整，按 Esc 退出。可以复制完整入口源码，或点击「导出 ZIP」另存为新的可安装插件。点击「生成项目」并选择新目录，使用「在本机试运行」打开 `content/echo.workshop.json`，再点击工具栏中的目标名称启用。生成的模板跟随当前播放曲目更新。
+
+第一条命令生成源码目录，第二条生成可安装的 ZIP。两种输出分别分配插件 ID。要保留项目 ID，使用下方的 pack 命令。省略内容和高度时使用曲目信息和 88 个逻辑像素。
+
+```powershell
+echo-gpui --workshop component my-panel queue before controls 104
+echo-gpui --workshop component my-panel.zip queue before controls 104
+```
+
+用 `echo-gpui --workshop test my-panel` 验证，安装时选择 `my-panel/content`，打包用 `echo-gpui --workshop pack my-panel my-panel.zip`。
+
+在 SDK 目录运行 `node sdk.mjs components` 查看可挂载位置。`node sdk.mjs components artist.hero after` 生成注册代码。生成的代码可放入默认模板的 `activate(context)`，使用已注册的 `home` 普通页面。在清单的 `gpui.requires.features` 声明 `workspace.components`，兼容旧版时可像[拾光](markers/plugin.mjs)那样用 `workspace.components?.()` 检查可用性。
+
+用户在「插件工具」点击启用，再点一次或使用组件关闭按钮撤销。`before` 和 `after` 在原生内容上、下方插入，`replace` 替换内容，`overlay` 叠加在顶部。同一目标的同一位置最多容纳 3 个组件，整个窗口最多挂载 16 个。切换标签保留各自页面状态，关闭当前标签会回到最近使用的剩余组件，全部关闭后恢复原生内容。位置由目标决定，不能同时指定路由。高度为 64–200 逻辑像素，默认 96，按可用空间收窄。整页替换占满内容区。设置和工坊管理页不开放替换。
+
+#### 原生组件外观
+
+[外观示例](native-decoration/plugin.mjs)使用 `workspace.decorations`。注册 `mode:'decorate'` 和组件 `target`，无需注册页面。`decoration` 可指定 `padding`（0–24）、`radius`（0–32）、`border` 和 `background`（24 位 RGB 整数）。要隐藏局部组件，单独传 `{hidden:true}`。整页和 `library.results` 不可隐藏。每个目标保留最后选择的外观，再点工具撤销。进入选取模式会暂时显示隐藏的组件。
+
+#### 新增组件和具名回调
+
+需要主页各分区、历史页、艺人概览等第二批位置时，声明 `workspace.components.v2`。`host.describe` 和 SDK 的 `capabilities` 命令都提供 `workspaceComponents` 与 `workspaceShortcuts` 清单。`node sdk.mjs handlers` 列出快捷操作，`node sdk.mjs handlers key.locate` 生成回调示例。
+
+声明 `workspace.handlers` 后可在 `activate(context)` 中注册回调。工具栏中用户选择后才会接管对应的快捷操作。回调只收到操作名、路由和取消信号，可返回不超过 160 个字符的提示。同一个操作执行期间不重复派发。失败或超时会撤销绑定，下次触发恢复默认行为。插件退出、重载或手动撤销也会清除绑定。侧栏点击仍沿用独立的设置。
+
+```js
+context.workspace.register('locate', {
+    title: '显示当前歌曲', mode: 'handler', target: 'key.locate'
+}, async ({signal}) => {
+    const track = await context.playback.get();
+    signal.throwIfAborted();
+    return (track.title || '未在播放').slice(0, 160);
+});
+```
+
+#### 插件之间共享面板
+
+使用 `services.versioned` 和 `ui.components`。新建模板自带 [panel-slots.mjs](lib/panel-slots.mjs)。下面两段分别在两个插件的 `activate(context)` 中注册，导入语句放在模块顶部。提供方仅返回标题和最多八行文本。调用方决定显示位置和操作，提供方退出后下次加载返回空值。
+
+```js
+import {offerPanel} from './panel-slots.mjs';
+export function activate(context) {
+    offerPanel(context, {slot:'listen.summary', major:1, consumer:'community.reader', title:'收听记录'},
+        async () => ({title:'收听记录', rows:[{label:'上次收听', value:await context.storage.get('last') || '暂无'}]}));
+}
+```
+
+```js
+import {readPanel} from './panel-slots.mjs';
+export function activate(context) {
+    context.pages.register('home', {title:'听歌'}, async () => {
+        const body = await readPanel(context, {slot:'listen.summary', major:1, provider:'community.stats'});
+        return context.ui.page('听歌','home',{body:body ?? context.ui.text('暂无统计')});
+    });
+}
+```
+
+[拾光示例](markers/README.md)把打点按钮和最近记录分别嵌入原生页面顶部和底部。配套的 [marker-format](marker-format/plugin.mjs) 通过版本化服务接收秒数，生成时间标签。用户也可以选择让播放器的队列快捷操作打开记录页。
+
+| 功能声明 | 入口与范围 |
+| --- | --- |
+| `workspace.slots` | 使用 `header`、`footer` 嵌入普通页面，沿用表单、按钮、刷新和链接。 |
+| `workspace.shortcuts` | 使用 `shortcut` 绑定 16 种具名操作，用户随时可以撤销。与侧栏替换单独生效。 |
+| `runtime.sharedHooks` | 用 `hooks.provide` 和 `hooks.connect` 指定调用方、提供方和主版本。使用 `hooks.filter` 自定义传输内容。 |
+
+### 工作区工具与拦截
+
+[随行队列](dock/README.md)和[听歌便笺](dock-notes/plugin.mjs)可以同时运行。用 `node sdk.mjs inspect dock --with dock-notes --route queue --tool info` 检查登记、导航快照和操作结果。加 `--restart` 后第二轮不会重放按钮。只对可信代码执行联调。真实窗口需在 ECHO 内检查。
+
+| 功能声明 | 入口与范围 |
+| --- | --- |
+| `workspace.tools` | 激活期间调用 `workspace.register(id,options,action?)`，最多 12 项。page、app、panel 打开本插件普通页，action 运行一次并可返回短通知。routes 限制显示页面。 |
+| `workspace.navigation` | `workspace.onNavigate` 监听当前主页面，`workspace.current()` 读取已收到的最后快照。注册时返回的取消函数用于解除订阅。消息可能合并，不能据此还原完整浏览历史。replace 工具需要用户点击才接管指定侧栏入口。 |
+| `workspace.panels` | 同窗口保留六个面板，重复打开原入口会选中原面板。同侧用标签切换，左右可以同时显示。扣除原生侧栏和停靠队列后，可用宽度不足 1204 逻辑像素时合并为一组，不足 842 时改为浮层。 |
+| `runtime.hooks` | `hooks.use(kind,name,handler)` 在本插件内拦截 host 宿主请求、command 注册命令或 action 页面操作。按名称精确匹配，每个名字最多 8 个处理器，每插件共 32 个。 |
+
+导航替换仅支持主页、历史、曲目、专辑、艺术家、歌单、文件夹、乐队、流派和队列。一个入口同一时刻只有一个插件生效，以用户最后选择为准。工具栏提供恢复按钮，停用、热重载或重启后失效，不改变系统设置、播放栏、后退或深链接。replace 不接受 routes，以保留撤销入口。
+
+处理器收到请求和 next。调用 `await next()` 转交当前载荷，调用 `await next(value)` 修改载荷，直接返回可以短路。返回后不能再调用 next，也不能在同一链里递归调用相同方法。页面操作仅传入 data，调用身份、窗口和取消信号由运行时保留。
+
+### 检查版本兼容性
+
+在新版 SDK 目录运行 `node sdk.mjs capabilities --baseline ../old-sdk/capabilities.json`，比较旧 GPUI SDK 名称清单与当前导出清单。结果的 `baseline.groups` 逐项列出新增和移除。协议改变或清单有移除时退出码为 1，方便在发布前检查。它不执行插件，也不验证运行参数、用户授权、系统设备或每个接口的行为。
+
+原版 ECHO API 2 对照使用 `node sdk.mjs capabilities --original-catalog /path/to/capability-catalog.json`，可同时传入 `--baseline`。原有 `outsideHostDispatch` 包含在进程内处理的动作。要找两处都未登记的旧名称，请看 `comparison.unmappedActions` 和 `comparison.unmappedEvents`。部分功能在 GPUI 有不同名称的入口，移植时需另行核对语义。
+
+### 运行时能力与边界
+
+[暮笺](chronicle/README.md)用 `tasks.schedule` 在指定时刻、每天或每周运行，用 `step` 保存分步结果。定时任务的计划和暂停状态写到该插件数据目录的 `runtime-calendar-v1.json`，原有 `storage.json` 和普通间隔任务保持原语义。重启时仅读取当前注册的日历任务，变更日程或 revision 会重置执行位置。使用 `tasks.onChanged` 观察任务状态，通知按 200 毫秒合并，返回值可取消监听。投递方身份由宿主提供，`automation.onMessage` 按 from 匹配后再执行条件和防抖。
+
+在清单 `gpui.requires.features` 声明实际需要的 `runtime.calendar` 和 `runtime.messages`。旧插件沿用协议 1，使用新能力的插件需升级宿主。仅运行可信插件，独立 Node 进程具有系统权限。离线联调命令 `node sdk.mjs inspect runtime --with chronicle --run notify` 同时输出发起方和 receivers 的任务状态。添加 `--restart` 会退出并重启所有参与进程，复用同一组临时目录，第二次不再主动触发指定任务。
+
+| 场景 | 普通工坊 SDK 可以做什么 | 边界 |
+| --- | --- | --- |
+| 界面 | 原生页面、独立窗口、主窗口应用、侧栏、场景和播放栏 | 不能任意改写内置页面控件树。主窗口保留一个插件应用和最多六个面板，打开应用时侧栏隐藏 |
+| 自动化 | 插件进程运行时按时间、事件或消息执行，日历任务可在恢复时补跑一次 | ECHO 完全退出时不会唤醒系统。停用期间没有订阅，消息不离线缓存 |
+| 服务 | 按名称和主版本发现已启用的插件，调用命令或广播 | 缺失依赖需要用户安装和启用。消息回执不表示所有异步工作已经完成 |
+| 执行保证 | 已写入的定时步骤结果可复用 | 发生在外部写入和检查点之间的中断仍可能使操作重放，需业务幂等 |
+| 音频 | 订阅分析数据、控制 DSP、进入宿主的 VST3 管理器 | 普通 JS 回调不能作为实时 PCM 处理节点接入音频线程 |
+
+### 开发跨页面插件
+
+使用 [Pulse](runtime/README.md) 创建原生侧栏、后台任务和事件规则。在 SDK 根目录执行 `node sdk.mjs init pulse --template runtime`，然后执行 `node sdk.mjs inspect pulse --with runtime-monitor --run notify`。两个插件在独立进程运行，使用模拟宿主和临时数据。仅运行可信工程。安装到 ECHO 时需分别启用两个包。
+
+按实际用到的能力在 `gpui.requires.features` 里声明 `pages.panel`、`ui.components`、`runtime.tasks`、`runtime.automation`、`runtime.dependencies`、`runtime.bus` 和 `runtime.inspector`。协议版本仍为 1。原有页面和命令无需迁移。旧宿主会拒绝声明了不支持能力的新包。
+
+### 在主窗口运行应用
+
+运行 `node sdk.mjs init my-app --template app` 创建[多页应用示例](app/README.md)。清单声明 `pages.application`，在入口页的布局里放置 `{type:'appMount',page:'home'}`。home 必须是本插件注册的普通页面。点击「打开应用」后，插件可以用原生布局、表单、虚拟列表和场景组合自己的界面，使用已有命令和事件操作曲库、播放、队列和音频工具。应用内的普通 pageLink 会切换页面，宿主保留返回和退出入口。默认保留播放栏，设置 `player:false` 可以从自绘播放器开始。
+
 ### 打开独立窗口
 
 在清单的 `gpui.requires.features` 中加入 `pages.window`。将 `window` 写进页面描述后，用户可从插件入口或 `pageLink` 打开它。再次打开同一页面会聚焦已有窗口。每个窗口拥有自己的输入框、滚动位置和请求，与主页面共用插件进程及已授权的 SDK。
@@ -328,11 +456,14 @@ node sdk.mjs preview lrc-source --action page.action.save --fields '{"limit":"2"
 
 - `light`、`dark` 各给一套装饰色：`titlebar` 是标题栏三段晕染，`selected` 是侧栏选中的两色，`progress` 是进度两色，`like` 是喜欢的红心，`mark` 是页签标记的颜色。`wash` 和 `washAngle` 给整个窗口铺三色渐变底。`spectrum` 是由低到高的六段光谱，供下列光谱部件使用；省略时宿主把进度两色拆成六段。
 - `mark` 是当前页签下的标记，可选 `zigzag`、`meter`、`wave`、`cursor`、`dimension`、`seal` 和 `prism`。
+- `heroImage` 是相对包目录的静态 PNG，最大 2 MiB，每边最多 1536 像素。图片也要列入清单。首页按内容宽度调整插画和播放区，窄窗缩小插画并为歌词留出整行。启用自定义壁纸或高对比度时保留普通首页。分享码只含图片摘要，跨设备请使用完整主题包。示例见 [FINAL](../../extensions/final/README.md)。
 - `parts` 打开签名部件，每项只改对应组件的画法，交互和布局不变。宿主不认识的部件或取值按标准画法处理，所以新写的主题在旧版本上也能应用。
 
 | 部件 | 取值 | 效果 |
 | --- | --- | --- |
 | `progress` | `beam` | 主播放栏进度：已播放部分是一束细光，播放头是小棱镜，后面拖着一段光谱。 |
+| `playButton` | `dial` | 带标记色细边的圆形播放键，图标采用强调色上的文字颜色。 |
+| `backdrop` | `grooves` | 窗口及跟随主题的歌词背景绘制同心圆纹理。 |
 | `playButton` | `prism` | 播放键画成棱镜，播放时左侧入射光、右侧光谱缓慢起伏。 |
 | `nowPlaying` | `spectrum` | 正在播放的指示换成六色光谱条。 |
 | `selection` | `refraction` | 侧栏选中行引出一束光，经行尾小棱镜折射成光谱。 |
@@ -417,6 +548,12 @@ echo-gpui --workshop release-feed my-plugin-1.2.0.zip https://plugins.example.co
 粘贴链接，查看插件 ID、版本和来源，再点「安装」。ZIP 中的 `gpui.updateFeed` 必须与用户输入的
 发布清单地址一致，安装后同一链接也用于检查更新。链接安装用于添加新插件。已有相同 ID 的插件时，
 通过已安装列表检查更新。插件在用户单独启用和授权后才会运行。
+
+## 播客目录
+
+原生 GPUI 插件在 `activate` 中使用 `context.podcasts.registerDirectory(id, { title }, search)`。每个插件最多注册四个目录。回调接收 `{ query, limit, signal }` 并返回 `{ title, author?, feedUrl }[]`。每次搜索最多调用四个目录，每个目录最多返回 12 条。订阅链接使用公开 HTTP(S) RSS 地址。网络关闭或私密收听时跳过目录查询。
+
+用户在「收听」提交关键词时才发起查询。请在插件说明中写明接收关键词的服务。用户点击订阅后，宿主按普通 RSS 订阅流程获取节目，目录结果本身不会写入订阅库。见[独立插件示例](../../extensions/podcast-directory/plugin.mjs)。
 
 ## 从原版 ECHO 迁移
 
@@ -564,6 +701,16 @@ GPUI 应用包内可映射的布局、字号、行距、上下文透明度、颜
 - 把 `signal` 传给网络请求。改写搜索词、切换范围或关闭搜索时，宿主会取消过期请求。
   注册随插件停止而撤销。
 
+### 流媒体会话和按需读取
+
+用 `node sdk.mjs init my-source --template stream-source` 创建[离线示例](stream-source/plugin.mjs)。搜索 Test Tone 会得到可定位的五秒测试音。用 `quality` 命令传入 `{"quality":"standard"}` 可切换下一次解析的音质。
+
+- 原生插件按需在 `gpui.requires.features` 声明 `sources.session` 和 `sources.stream`。旧版直链插件无需改动。启用新能力后，其他插件从 `sources.list()` 的 `capabilities` 读取会话、流读取、详情、专辑栏目和收藏能力。
+- 注册 `session({type, quality, signal})`。首次调用音源时自动执行 `restore`。本插件通过 `sources.session(id, {type})` 请求 `status`、`signIn`、`refresh` 或 `signOut`。异步登录可先返回 `pending`，完成后再刷新。会话返回状态、可选的不透明账号 ID、最多 32 个音质档位和当前档位。用 `{type:'selectQuality', quality:'high'}` 选择已声明的档位。搜索、浏览和解析回调接收 `session` 和 `quality`。认证、授权、续期、存储和偏好持久化由插件负责，凭据不得写入会话、曲目标识或公开命令结果。
+- `registerProvider` 的描述符设 `stream:true` 后，`resolve` 可以返回直链，或返回 `{title, stream:{mime, size, read, close}}`。两种形式互斥。插件根据授权和媒体清单定位分段，提供 Audio Host 支持的连续编码文件。宿主不解析平台清单，不提供 DRM 或专用播放器。直接提交 URL 的曲目仍用原协议。
+- `read({offset,length,signal})` 按字节读取，最多返回 `length` 字节的非空 Uint8Array，每次上限 256 KiB。声明正整数 `size` 时支持并发定位，不能共用可变游标。省略大小时顺序读取，到末尾返回 `null`。把本次读取的信号传给网络请求。单次请求结束不关闭整首歌，最后一个播放引用释放、切换账号或插件退出会触发 `close()`。每个插件最多 16 个流、8 个并发读取，发布后两分钟仍没有 GET 会过期。
+- 读取器运行在原生插件进程中。宿主和插件通过同机临时回环地址传输编码数据，独立 Core 需与插件在同一台机器上且支持相同协议。使用稳定的来源和曲目 ID 让队列在重新播放时重新解析。详见[类型声明](starter/echo-workshop.d.ts)。
+
 ### 从插件页打开艺人或专辑
 
 在 `gpui.requires.features` 中声明 `"sources.detail"`，为来源提供 `detail` 和 `browse`。主窗口的插件页动作使用 `method: "sources.openDetail"` 和 `input: {providerId, kind, id, title}`。详情页按相同的集合 ID 读取资料和曲目。回调及字段见[原生艺人与专辑详情](original/README.md#原生艺人与专辑详情)。
@@ -605,6 +752,11 @@ echo-server --local-core --database /path/to/library.sqlite --workshop-source co
 - `library.enrichment.scan(after?, { kinds? })` 按曲目 ID 返回最多 128 首本地曲目，宿主并行检查文件。声明 `library.enrichment.scanKinds` 时可用 `kinds`（`tags`、`cover`、`lyrics`）只检查所选类别，未选类别不报缺项。`next` 是下一页的独占游标，`null` 代表结束。结果包含缺项、文件可用性和标签是否可写。扫描支持全库遍历，可在分页间隔停止。
 - `library.enrichment.fillTags(trackId, { tags, coverUrl })` 接受 `[字段, 值数组]` 及公共 HTTPS 封面地址。宿主在写入时再核对空字段及现有封面，并与标签编辑器共用文件版本校验和写入队列。宿主声明 `library.enrichment.embeddedLyrics` 时也可传入 `lyrics` 候选，把内嵌歌词与标签、封面一起写入。返回 `fields`（歌词字段为 `Lyrics`）、`cover`、`queued` 和原版同步状态。
 - `lyrics.fillMissing(trackId, providerLyrics)` 接受普通歌词、逐行或逐字歌词、翻译、音译及纯音乐标记。宿主只在没有本地歌词或显式覆盖的情况下保存，结果与歌词界面共用。
+- 支持 lyrics.revise 的宿主可通过 library.enrichment.scan(null, { kinds: ['lyricsTiming'], changesSince }) 按曲库变更读取。首次完整扫描保留第一页的 revision，之后用它作为 changesSince。增量响应中的 removed 包含删除或离开范围的曲目 ID，tracks 包含当前状态。增量分页时把返回的 revision 传入下一次 changesSince，直到 next 为空。游标过期时应重建清单。
+- files.exportCsv 仅在原生插件页面操作中可用。插件先把 UTF-8 CSV 写入 dataRoot 下的 .export-<UUID> 临时文件，调用 hostInvoke 时传入 temporary 和以 .csv 结尾的 suggestedName。宿主负责选择保存位置并校验 32 MiB 上限，插件在完成或取消后清理临时文件。
+- lyrics.inspectCompletion(trackId, upgrade = false) 从本地 Core 获取当前曲目的 identity、title、artist、album、duration 和 allowed。缓存复用与联网前请核对曲目身份。读取失败时拒绝请求，调用方应保留原状。写入时 lyrics.revise 会重新复核，并在发布前检查音频和外挂歌词是否发生变化。
+- lyrics.revise({ trackId, identity, token, lyrics, upgrade, manual, requireWords }) 使用扫描返回的曲目 identity 和每次操作唯一的 token（1–80 个英文字母、数字或连字符）。重试沿用同一编号及候选。调用 lyrics.revise({ trackId, identity, token, undo: true }) 可撤销本插件最近的写入，Core 核对内容后才恢复。manual 保护手选结果，requireWords 校验逐字时间轴，upgrade 仅允许升级普通歌词。
+- 宿主声明 `lyrics.upgradeWordTiming` 命令时，扫描可指定 `kinds: ['lyricsTiming']` 同时读取缺词状态与 `canUpgradeWordTiming`。使用 `lyrics.upgradeWordTiming(trackId, providerLyrics)` 只升级普通歌词。宿主复查现有歌词及候选的逐字时间轴，跳过手动导入、纯音乐、已移除和已有逐字的曲目。
 - `artwork.previewUrl(url)` 把公共 HTTPS 图片转换为页面可用的缩略图。解码失败返回 `null`。
 - `network.request(url, { headers, body })` 使用宿主的网络设置。仅接受公共 HTTPS 域名和同域重定向，返回 UTF‑8 `{ status, url, body }`。默认 GET，有文本 `body` 时使用 POST。请求体上限 64 KiB，响应体上限 512 KiB。支持 Accept、Accept-Language、Content-Type、Referer、Origin、User-Agent。
 
@@ -928,6 +1080,10 @@ node sdk.mjs preview my-library --command inspect-session --input '{"query":"fir
 
 宿主声明 `pages.lyricsFullBleed` 时，主歌词页可在注册选项中传入 `fullBleed: { background: '#f2efe7', ownsTransport: true }`。`background` 使用 `#RRGGBB`，`layout.backgroundImage` 可在其上铺满整个窗口。宿主取消默认布局边距，并保留关闭与窗口按钮。`ownsTransport` 默认为 `false`；设为 `true` 时播放栏由插件提供，`lyricsView.insetBottom` 为 0。兼容旧宿主的插件可先用 `host.describe` 检查能力，再决定是否传入 `fullBleed`。
 
+主歌词页可以读取 `lyricsView.safeArea`（能力 `pages.lyricsView.safeArea`）。`top` 和 `bottom` 是从整个窗口上下边缘向内预留的逻辑像素。普通页面已经扣除了 `insetTop` 和 `insetBottom`，额外的顶部留白可取 `Math.max(0, (lyricsView.safeArea?.top ?? 0) - lyricsView.insetTop)`。`renderFrames` 按整窗绘制，直接用 `top` 和 `bottom`。旧宿主及桌面、伴侣和设置页可省略此字段。
+
+需要把按钮排在角落时，读取 `safeArea.backButton`、`cornerControls` 和 `dragRegion`。矩形为 `[x, y, width, height]`，原点是整窗左上角，单位为逻辑像素。宿主按钮隐藏时仍预留位置。拖动区指可拖窗的顶部空白带，返回键、窗口控件、独立热点和边缘缩放有各自的命中规则。全屏时 `dragRegion` 为 `null`。拖窗由宿主处理，不需要插件申请权限。
+
 宿主支持 `pages.lyricsStyles` 时，主歌词页可用 `lyricsStyle: true` 加入歌词样式画廊。既有全幅且自带播放栏的页面默认加入，`lyricsStyle: false` 可明确退出。画廊仅显示已启用插件的贡献。在自带播放栏的页面中，从歌词页右上角「更多 → 歌词样式」可切换到其他样式。
 
 宿主保存选中的工坊样式。重新打开歌词页时，宿主恢复已获授权的插件。选择内置样式或套用含内置样式的预设会切回内置舞台。停用插件会清除对应选择。
@@ -968,7 +1124,7 @@ node sdk.mjs preview my-library --command inspect-session --input '{"query":"fir
 
 `gpui.lyricsViewFonts` 可声明最多四个包内 TTF、OTF、WOFF 或 WOFF2 字体，单个资源解压后上限为 8 MiB。宿主验证并加载后，`lyricsView.bundledFonts` 返回可用族名。用文本节点的 `fontFamily` 选择包内字体或系统字体。
 
-- 声明 `lyrics:match` 后调用 `lyrics.matchAmll(sequence)`，由已启用的 AMLL 歌词提供器查找并应用通过宿主校验的候选。已有或手动编辑的歌词受保护。`playback.getMusicMetadata(sequence)` 返回可用的 BPM、估算标记、节拍偏移和流派。
+- 声明 `lyrics:match` 后调用 `lyrics.matchCurrent(sequence, source)`，传入 `lyrics.providers()` 返回的来源，使用该插件推荐且通过门槛的定时歌词。已有或手动编辑的歌词受保护。`playback.getMusicMetadata(sequence)` 返回可用的 BPM、估算标记、节拍偏移和流派。
 - 声明 `audio:canvas` 后调用 `audio.canvas.start({ sequence, buckets: 4096, spectrogram: true })`，用 `status(id)` 读取进度和结果，用 `release(id)` 取消或释放。输入限当前可访问的本地曲目。结果含左右声道极值、峰值、RMS 与可选的双声道频谱图，频谱字节按列排列。
 - 声明 `audio:stereo-telemetry` 后调用 `audio.visualization.open(options)`。按返回的 `intervalMs` 调用 `read(id)`，结束时调用 `close(id)`。原生 Audio Host 可提供短窗波形、双声道频谱、声道平衡和相位相关性。设置 `{ measurements: true, loudness: true }` 读取声道峰值、RMS 和可用的响度指标。设备切换、曲目切换和过期时应重新申请订阅。
 
@@ -985,6 +1141,18 @@ node sdk.mjs preview my-library --command inspect-session --input '{"query":"fir
 
 #### 自绘歌词舞台
 
+支持 `lyrics.timeline` 时，按歌词版本创建一次时间轴。播放时钟更新时复用它，换歌、歌词版本或补偿变化时重建。需要兼容旧宿主时可检查 `typeof lyrics.createTimeline === 'function'`，依赖该接口的插件可在 `gpui.requires.features` 声明 `lyrics.timeline`。
+
+```js
+const timeline = lyrics.createTimeline(document, { extraOffsetMs: 0 });
+const index = timeline.indexAt(clock.positionSeconds);
+const current = timeline.lines[index];
+const next = timeline.lines[index + 1];
+const seconds = timeline.seekSeconds(index);
+```
+
+`lines` 保留原行的逐字、译文和人声信息，按开始时间稳定排序并跳过空白行。首句前、纯文本或没有同步歌词时索引为 -1。同一时刻有多行时取最后一行。无效索引返回 `null` 跳转位置。点击时用保存的曲目序号和有效秒数调用 `playback.seekTrack(sequence, seconds)`。`timeline.offsetMs` 为文档偏移加整数毫秒补偿，合计限制在 ±60 秒内，可直接交给 `lyricsStage.offsetMs`。
+
 声明 `pages.lyricsStage`，在原生主歌词页或桌面歌词页的 `layout` 中使用 `lyricsStage` 节点。作者可以自行排列主歌词、翻译、音译、装饰和进度。舞台以指定的 `sequence` 跟随当前曲目，换歌后旧舞台停绘。`offsetMs` 为舞台时钟补正，通常传当前歌词文档的偏移。
 
 - `layers` 按顺序叠加。`draw.type: 'text'` 支持位置、对齐、字号、包内字体、基础色与高亮色。支持 `pages.lyricsStage.weight` 时可以设置 `weight`（`regular`、`medium`、`semibold`、`bold`）。`lyrics.stageRuns(line)` 把文档转为保留空格和标点的逐字片段。插件也可以自己提供 `runs`。给片段设置 `startMs` 和 `endMs` 可扫过该词，只有 `startMs` 则瞬时点亮。宿主对整行文字统一排版。
@@ -992,6 +1160,62 @@ node sdk.mjs preview my-library --command inspect-session --input '{"query":"fir
 - `hotspots` 定义独立的可点击区域，`click` 处理舞台其余区域。坐标和大小以舞台的 0–1 比例表示。用 `pages.registerAction` 注册回调，`data` 包含 `{ sequence, hotspot, x, y, input }`。`input` 是动作声明中的自定义数据，键盘触发时坐标取区域中心。
 
 舞台高度为 32–1200 逻辑像素，最多 64 层、每层 32 个关键帧和 32 个热点。逐字推进和动画由 GPUI 绘制。仅在切换可见歌词行或换场时调用 `pages.invalidate()` 即可。运行 `node sdk.mjs preview lyrics-view --page designer-stage` 查看示例，也可在已安装的插件中打开「Custom lyric stage」。
+
+#### 用内置歌词列表制作样式
+
+安装 [唱片室示例](lyrics-view/turntable.mjs) 后，在样式列表选择「唱片室 · Turntable」。唱片区域可以拖动窗口，点击标题可打开原生播放队列。离线查看页面结构可用 `node sdk.mjs preview lyrics-view --page turntable`。追加 `--action lyricsView.openQueue` 后，预览会在 `nativeAction` 中列出要交给宿主的方法和参数。实际权限检查与执行发生在桌面端。
+
+有 `pages.lyricsReader` 的主歌词页可以让宿主管理滚动、逐字高亮、译文、罗马音、伴唱、浏览后跟随和点击跳转。以下页面只提供位置与配色，不需要订阅播放时钟。原生列表绘制在页面内容之上，注意给控件留出空间。
+
+```js
+pages.register('reader', {
+    title: '随歌', presentation: 'lyrics-view', lyricsStyle: true,
+    lyricsBackdrop: 'coverMesh', fullBleed: { background: '#16151B' },
+}, () => ({
+    title: '随歌',
+    layout: {
+        body: { type: 'column', children: [] },
+        lyricsReader: {
+            rect: [0.12, 0.14, 0.76, 0.68], align: 'left',
+            size: 32, rowHeight: 86, ink: '#FFF3D9', contextOpacity: 0.46,
+        },
+    },
+}));
+```
+
+`rect` 是相对整窗的 `[x, y, width, height]`，各项取 0–1。计算整窗高度用 `height + insetTop + insetBottom`。字形沿用内置简约样式。对齐选 `left/center/right`，基准字号 10–128，最小行高 24–420 逻辑像素，非当前行透明度 0–1。省略可选值时沿用宿主默认与用户外观设置，切换样式不会写入全局偏好。
+
+#### 舞台媒体图层和原生操作
+
+自绘时将下面的绘制对象放进 `layers[].draw`，和文本、图形按数组顺序叠加。声明 `pages.lyricsStage.media`，此处的 `rect` 相对舞台。当前封面和额外拖窗区域仅在主窗口提供。
+
+| 绘制对象 | 可配置行为 |
+| --- | --- |
+| `{ type: 'cover', rect, circle: true, rpm: 3, hole: 0.03 }` | 直接复用当前曲目的封面纹理。矩形用 `radius` 指定圆角。圆形居中裁切，可选转速 −120 到 120 转/分，中心孔半径为直径的 0–0.49。暂停时停转，无图时留空。 |
+| `{ type: 'gradient', rect, from, to, angle, radius }` | 两端颜色用 `#RRGGBB`，可加 `fromOpacity/toOpacity`（0–1），角度 ±360°，圆角 0–1024 逻辑像素。 |
+| `{ type: 'spectrum', rect, bars: 48, ink, endInk, mirror: true }` | 2–128 根频谱柱，单舞台累计最多 512 根。`gain` 为 0–12，`floor` 为 0–1。镜像模式围绕中线绘制。 |
+| `{ type: 'progress', rect, startMs: 0, endMs, ink, track, thumb: 8 }` | 由媒体时间驱动，独立于歌词偏移。滑块直径 0–64。用热点接入点击跳转，例见唱片室。 |
+
+- `pages.lyricsStage.effects` 允许图层加固定裁剪框 `clip` 和 `loopMs`（16–3600000 毫秒，至少两帧，最后一帧不能越界）。文本的 `wordLift`（−64 至 64 像素）和 `wordGlow`（0–1）随有持续时间的词片段起落。减少动态效果时停用循环、旋转、词上浮和发光。
+- `pages.lyricsStage.dragRegions` 允许舞台声明最多 8 个额外拖窗矩形，如 `dragRegions: [[0.1, 0.2, 0.3, 0.5]]`。全屏或系统原生标题栏模式不生效。热点优先，宿主原有的顶部空白拖动区仍保留。
+- `pages.lyricsStage.actions` 允许有手势的热点省略 `action`，也可将 `click` 或热点动作直接指向 `lyricsView.openQueue`、`openSettings`、`openStyles`、`back` 等宿主动作。使用完整方法名，原样传递 `input`。复制、全屏、歌词导入和 DSP 等仍需已有权限。
+- `lyrics.timeline.window` 提供 `timeline.windowAt(seconds, { before: 2, after: 2 })`。返回偏移后的 `timeMs`、当前索引、距下一句的 `nextInMs` 和相邻 `rows`。每侧 0–32 行，行内有原始 `line`、`index`、`distance`、`active`、`progress`、`wordIndex` 和 `wordProgress`。合唱时可同时激活多行，无活动词时索引为 −1。歌曲结束时间未知时，最后一个没有结束时间的片段进度保持 0。
+
+#### 原生排版、动效与交互
+
+从 [浮光示例](lyrics-view/studio.mjs) 开始，在 SDK 根目录运行 `node sdk.mjs preview lyrics-view --page studio` 查看布局数据。在 ECHO 中安装并启用示例，播放音乐后从歌词样式中选择「浮光 · Studio」。鼠标移到底边可见原生播放栏，滚轮或拖拽预览相邻行，单击跳转，长按回到当前行。离线预览只生成数据，字形测量、交互与音频响应需要原生窗口。
+
+主歌词和桌面歌词都可以注册 `onStageEvent(event)`。给舞台指定页面内唯一的 `id`，再按需声明以下能力。完整类型见 [echo-workshop.d.ts](starter/echo-workshop.d.ts)。
+
+- **排版**（`pages.lyricsStage.layout`）在文本上设 `maxWidth: 0.84, maxLines: 2, minSize: 14, lineHeight: 1.1, measure: 'verse'`。宽度为舞台宽度的 0.01–1，行数为 1–12，最小字号为 8 到原字号，行高为字号的 0.8–3 倍。缩小后仍放不下时裁切。首次排版或结果改变后，`measure` 事件的 `width/height` 是舞台尺寸，`text` 返回各测量项的 `id, width, height, fontSize, lines, clipped`。尺寸为动效前的逻辑像素。测量名在舞台内唯一，避免收到结果就无条件刷新页面。
+- **动效**（`pages.lyricsStage.motion`）让相邻行共用同一个 `draw.y`，使用 `keyframes: timeline.scrollFrames(i, { spacing: 0.14, radius: 2 })` 和 `runs: lyrics.stageRuns(line)`。半径 1–6 行，`spacing × (radius + 1)` 不能超过 1，过渡 0–5000 毫秒。也可手写 `scale`（0.25–3）、`blur`（0–4 逻辑像素的多次采样柔焦）和 `easing: 'spring'`。播放时间直接决定姿态，避免逐帧调用插件。
+- **交互**（`pages.lyricsStage.events`）在热点的点击动作旁设置 `gestures: { hover: true, wheel: true, drag: true, longPress: true }`。事件包括 `enter/leave`、`wheel`、`dragStart/drag/dragEnd`、`longPress`。事件携带 `stageId, surfaceId, sequence, signal`，指针事件另有 `hotspot, x, y, dx, dy`。位置是舞台比例，拖动位移从按下点累计，滚轮为本次增量，单位是逻辑像素。移动 4 像素触发拖拽，静止 480 毫秒触发长按，两者都会抑制点击。拖动和滚轮限频，队列繁忙时可丢弃事件。舞台 `contextMenu` 接受 1–8 个原生行菜单项，支持右键和键盘。
+- **音频**（`pages.lyricsStage.audio`）在图层上设置 `audio: { band: 0.15, scale: 0.2, lift: 0.02, opacity: 0.1 }`。频段从低到高取 0–1，缩放增量为 −0.75 到 1，上移为舞台高度的 −0.5 到 0.5，透明度增量为 −1 到 1。没有频谱、暂停或开启减少动态效果时保留基础姿态。宿主直接读取频谱，插件无需接收音频数据。
+
+主歌词页还可以在 `pages.register` 中设置以下选项。
+
+- `lyricsBackdrop`（`pages.lyricsView.backdrop`）使页面透明，可与 `fullBleed` 一起使用。选 `'current'` 跟随用户背景，或指定 `'flowingLight'`、`'coverMesh'` 等 [LyricsBackdrop](starter/echo-workshop.d.ts) 选项。不可用的效果沿用宿主回退和授权规则。用 `lyricsView.appearance?.lyricsInk` 适配文字对比度，`artwork.getPalette(sequence)` 获取封面配色。
+- `lyricsControls`（`pages.lyricsView.controls`）引用本插件用 `playerBar.registerLyricsLayout` 注册的底栏 ID。必须有 `playPause` 和 `seek`，可组合 `volumeSlider`、`queue`、`lyricsSettings` 等控件，不能同时设置 `ownsTransport: true`。按钮和菜单可直接调用 `lyricsView.openQueue`、`lyricsView.openSettings`。切换样式不会改写用户原有的底栏和背景偏好。
 
 #### 桌面歌词、伴侣与设置页
 
@@ -1004,6 +1228,15 @@ node sdk.mjs preview my-library --command inspect-session --input '{"query":"fir
 支持 `pages.lyricsFrames.alphaModes` 时，可声明 `alphaMode: 'premultiplied'`，由宿主转换预乘 Alpha。支持 `pages.lyricsFrames.liveViewport` 时，在帧节点上设置 `liveViewport: true` 并订阅 `onViewportChanged`，在同一流内收到尺寸、焦点和外观变化。 `scaleFactor`、`pixelWidth` 和 `pixelHeight` 给出像素密度和实际尺寸。支持 `pages.lyricsFrames.controls` 时，`layout.frameOverlay`、`header` 和 `footer` 可添加原生控件，使用同样的焦点和动作路由。
 
 `pages.lyricsGpu` 支持根节点 `{ type: 'lyricsGpu', wgsl, playbackClock: true }`。插件提供有界的 `echoColor(uv, time) -> vec3<f32>`，宿主直接绘制到原生 GPU 表面，播放时间以秒为单位。独立渲染器输出的 BGRA 通过帧接口提交。
+
+宿主声明 `pages.lyricsGpu.animationClock` 时，可用 `animationClock: true` 让背景按页面经过的秒数持续运动，暂停、跳转和换歌都不会重置时间。此选项与 `playbackClock` 互斥。宿主合并帧请求，隐藏窗口或减少动态效果时停止主动刷新。旧宿主请省略该字段。
+
+按 `host.describe` 返回的能力启用以下可选字段，旧宿主请省略不支持的字段。
+
+- `pages.lyricsGpu.lightBackground` 支持 `lyricsGpu.lightBackground: true`，适用于浅色背景和深色控件。
+- `pages.lyricsStage.followLayer` 支持在热点上设置从零开始的 `followLayer` 图层索引。热点矩形随该图层关键帧的平移移动，不跟随缩放和音频响应，图层完全透明时暂停命中。
+- `pages.rangeRail.playbackSequence` 支持在歌词页范围控件的 `rail.playbackSequence` 传入当前曲目实例号，宿主按秒更新进度。拖动期间优先显示手动值，松开时仍由原有提交动作处理。
+- `pages.glyph.repeatOne` 提供单曲循环图标 `repeatOne`。
 
 `pages.lyricsStyles.presets` 允许主歌词样式声明 `lyricsPreset: { capture, apply }`，供宿主保存并恢复最多 16 KiB 的可移植参数。`pages.lyricsStyles.accessories` 允许桌面和伴随歌词分别注册、选择和恢复样式，并复用缩略图和设置入口。
 需要导入曲目参数等较大的 JSON 时，在清单声明 `files.importJson`，从页面动作调用 `hostInvoke('files.importJson')`。系统对话框只读取用户选定的一份 JSON 对象，最多 2 MiB。插件收到解析后的对象，取消时收到 `null`。

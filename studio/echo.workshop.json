@@ -1,0 +1,10 @@
+{
+    "type":"echo-workshop-item","schemaVersion":1,
+    "id":"community.scene-studio","title":"场景工作室 · Studio","version":"0.5.0",
+    "content":{"kind":"plugin-package"},
+    "gpui":{"protocol":1,"entry":"plugin.mjs","requires":{"commands":["files.importJson","files.exportJson"],"features":[
+        "pages.scene.feedback","pages.scene.ribbon",
+        "pages.scene.interactive","pages.scene.gpu","pages.scene.input","pages.scene.mount",
+        "services.versioned","pages.lyricsStyles","pages.sidebarVisibility"
+    ]}}
+}
