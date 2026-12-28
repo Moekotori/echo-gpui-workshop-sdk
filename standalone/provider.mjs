@@ -10,7 +10,9 @@ function collect(entries, kind) {
         }
         const required = kind === 'source' ? ['search', 'resolve'] : ['run'];
         if (required.some(method => typeof entry[method] !== 'function')
-            || (kind === 'source' && entry.browse !== undefined && typeof entry.browse !== 'function')) {
+            || (kind === 'source' && (['browse', 'detail', 'albumShelf', 'trackLike'].some(key =>
+                entry[key] !== undefined && typeof entry[key] !== 'function')
+                || (entry.detail && !entry.browse) || (entry.albumShelf && !entry.detail)))) {
             throw new TypeError(`Invalid handlers for ${kind} ${entry.id}.`);
         }
         result.set(entry.id, entry);
@@ -31,7 +33,12 @@ export async function provide({ sources = [], commands = [] }, connect, registra
     const services = collect(commands, 'command');
     if (!music.size && !services.size) throw new TypeError('Register at least one source or command.');
     const manifest = JSON.stringify({
-        sources: Array.from(music.values(), ({ id, title, browse }) => ({ id, title, browse: !!browse })),
+        sources: Array.from(music.values(), ({ id, title, browse, detail, albumShelf, trackLike }) => ({
+            id, title, browse: !!browse,
+            ...((detail || trackLike) && { catalog_details: true, capabilities: {
+                session: false, stream: false, detail: !!detail, albumShelf: !!albumShelf, trackLike: !!trackLike,
+            } }),
+        })),
         commands: Array.from(services.values(), ({ id, title }) => ({ id, title })),
     }) + '\n';
     if (Buffer.byteLength(manifest) > frameLimit) throw new RangeError('Provider manifest exceeds 512 KiB.');
@@ -76,7 +83,8 @@ export async function provide({ sources = [], commands = [] }, connect, registra
             return command.run(args.input, { signal, callerPluginId: args.callerPluginId });
         }
         const source = music.get(id);
-        if (!['search', 'browse', 'resolve'].includes(method) || !source?.[method]) throw Error('Unknown source operation.');
+        if (!['search', 'browse', 'resolve', 'detail', 'albumShelf', 'trackLike'].includes(method)
+            || !source?.[method] || (method === 'trackLike' && Object.hasOwn(args, 'liked'))) throw Error('Unknown source operation.');
         return source[method]({ ...args, signal });
     }
     async function serve() {

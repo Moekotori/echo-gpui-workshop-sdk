@@ -89,23 +89,38 @@ export interface CoreClient {
     watchDiscovery(options?: { signal?: AbortSignal; reconnect?: boolean }): AsyncIterableIterator<DiscoverySnapshot>;
     provide(contributions: AppContributions): Promise<AppRegistration>;
     describe(): Promise<CoreDescription>;
+    environment: WorkshopContext['environment'];
     invoke(method: string, input?: Json): Promise<Json>;
     readonly owner: OwnerClient;
     watch(options?: { signal?: AbortSignal }): AsyncIterable<CoreSnapshot>;
-    sources: Pick<WorkshopContext['sources'], 'list' | 'browse' | 'search'>;
+    sources: Pick<WorkshopContext['sources'], 'list' | 'browse' | 'search' | 'detail' | 'artistAlbums' | 'albumShelf' | 'getTrackLike'>;
     queue: Omit<WorkshopContext['queue'], 'onChanged' | 'saved'> & {
         saved: Omit<WorkshopContext['queue']['saved'], 'onChanged'>;
     };
-    playback: Omit<WorkshopContext['playback'], 'onChanged' | 'onTrackChanged' | 'onClock' | 'onTransportChanged'>;
-    media: WorkshopContext['media'];
+    playback: Omit<WorkshopContext['playback'], 'onChanged' | 'onTrackChanged' | 'onClock' | 'onTransportChanged'
+        | 'onSpeedChanged' | 'onSegmentLoopChanged' | 'onStopPlanChanged' | 'onPreferencesChanged' | 'registerExternal'
+        | 'onBehaviorChanged' | 'onRhythmChanged' | 'onVolumeChanged' | 'onHighlightsChanged' | 'onTransitionChanged' | 'onSmartRadioChanged'>;
+    media: Omit<WorkshopContext['media'], 'onBroadcastChanged'>;
+    podcasts: Omit<WorkshopContext['podcasts'], 'onChanged' | 'onDirectoriesChanged' | 'unsubscribe' | 'registerDirectory'>;
+    radio: Omit<WorkshopContext['radio'], 'onChanged' | 'remove'>;
     home: WorkshopContext['home'];
-    library: Omit<WorkshopContext['library'], 'onChanged' | 'onFavoritesChanged'>;
-    audio: Omit<WorkshopContext['audio'], 'onAnalysis' | 'onSignalPathChanged' | 'canvas'> & {
-        canvas: Omit<WorkshopContext['audio']['canvas'], 'registerCachedAsset'>;
+    library: Omit<WorkshopContext['library'], 'onChanged' | 'onFavoritesChanged' | 'onPlaylistsChanged' | 'localAudioFile'
+        | 'onWatchChanged' | 'deduplicatePlaylist' | 'restorePlaylistRevision' | 'backup' | 'setAutomaticBackup'
+        | 'setPlaylistBackup' | 'setFolderWatch' | 'rescanFolder' | 'checkIssues' | 'setScanLoudness' | 'tags'> & {
+        tags: Omit<WorkshopContext['library']['tags'], 'merge'>;
     };
-    artwork: Pick<WorkshopContext['artwork'], 'track' | 'album' | 'artist' | 'current' | 'getPalette'>;
-    history: WorkshopContext['history'];
-    lyrics: Omit<WorkshopContext['lyrics'], 'registerProvider' | 'onChanged' | 'stageRuns' | 'createTimeline'>;
+    audio: Omit<WorkshopContext['audio'], 'onAnalysis' | 'onSignalPathChanged' | 'canvas' | 'dsp' | 'output' | 'onLevels' | 'startVocalSeparation' | 'workbench'> & {
+        output: Omit<WorkshopContext['audio']['output'], 'resetEngine' | 'onProcessingChanged'>;
+        dsp: Omit<WorkshopContext['audio']['dsp'], 'setModule' | 'saveScene' | 'deleteScene' | 'onChanged'> & {
+            setModule(moduleId: 'channelMatrix', state: Record<string, Json>): Promise<Record<string, Json>>;
+        };
+        canvas: Omit<WorkshopContext['audio']['canvas'], 'registerCachedAsset' | 'analysisInput'>;
+    };
+    artwork: Pick<WorkshopContext['artwork'], 'track' | 'album' | 'artist' | 'playlist' | 'current' | 'getPalette' | 'paletteFor'>;
+    metadata: Omit<WorkshopContext['metadata'], 'registerProvider' | 'onProvidersChanged' | 'write' | 'undo'>;
+    covers: Omit<WorkshopContext['covers'], 'registerProvider' | 'onProvidersChanged'>;
+    history: Omit<WorkshopContext['history'], 'onChanged' | 'maintain'>;
+    lyrics: Omit<WorkshopContext['lyrics'], 'registerProvider' | 'onChanged' | 'onProvidersChanged' | 'stageRuns' | 'createTimeline'>;
     sleepTimer: Omit<WorkshopContext['sleepTimer'], 'onTick'>;
     commands: WorkshopContext['commands']['core'];
     close(): void;

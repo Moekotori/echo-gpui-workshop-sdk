@@ -1,0 +1,9 @@
+{
+  "type": "echo-workshop-item",
+  "schemaVersion": 1,
+  "id": "community.podcast-directory",
+  "title": "播客搜索 · Apple Podcasts",
+  "version": "1.0.0",
+  "content": { "kind": "plugin-package" },
+  "gpui": { "protocol": 1, "entry": "plugin.mjs" }
+}

@@ -1,5 +1,15 @@
 # ECHO GPUI Workshop 插件协议 1
 
+用 `node sdk.mjs init my-studio --template audio-workbench` 创建[音频工作台](audio-workbench/README.md)。从曲库右键菜单分析歌曲、截取高能片段、批量转码、按 CUE 无损分轨，或检查曲库完整性。桌面插件通过 `audio.workbench` 获取进度、停止任务和分页读取报告。分析需声明 `audio:canvas`，文件操作由原生页面按钮触发。
+
+在[曲库工具示例](library-tools/README.md)中运行 `organize` 查看收件箱和待复核问题，`listening` 查看听歌习惯，`sound` 检查响度、重采样和输出设备。指南包含[评分与歌单整理](library-tools/README.md#评分备注与歌单整理)、[历史选曲](library-tools/README.md#听歌统计与续播)、[曲库检查与导出](library-tools/README.md#曲库检查备份与导出)和[音频控制](library-tools/README.md#音频处理与电平)。
+
+先用 `await context.describe()` 判断接口是否存在。支持 `host.environment` 的宿主可通过 `await context.environment()` 检查本机整理、网络策略和音频功能。独立应用按连接目标的能力清单调用，不含桌面文件选择、原生确认和页面事件订阅。原版包请对照 [API 2 授权表](original/README.md)。
+
+用 `node sdk.mjs init my-tools --template library-tools` 创建一个能搜索曲库、匹配文本歌单、保存队列和预览文件标签的插件。[曲库工具指南](library-tools/README.md)收录播放偏好、跳过片段、原生对话框、音源详情、DSP 和事件订阅的用法，示例见 [plugin.mjs](library-tools/plugin.mjs)。
+
+用 `node sdk.mjs preview my-tools --command broadcasts` 查看播客续播点和收藏电台，用 `node sdk.mjs preview my-tools --command upcoming` 查看播放顺序、待播时长和音量。详见[播客与网络电台](library-tools/README.md#播客与网络电台)和[播放设置与智能电台](library-tools/README.md#播放设置与智能电台)。实际可用接口以 `await context.describe()` 为准。
+
 [场景工作室](studio/README.md)提供可视化图层编辑器、WGSL 背景、键盘与手柄操作、触控、播放栏替换和悬浮显示。用 `node sdk.mjs init my-studio --template studio` 创建工程。可搭配[独立调色板插件](palette-service/plugin.mjs)试用版本化服务。
 
 [场景运行时与星轨模板](scene/README.md)支持自定义逐帧绘制、图层、频谱和交互。运行 `node sdk.mjs init my-orbit --template scene` 创建示例。
@@ -84,6 +94,8 @@ node sdk.mjs capabilities
 ### 声明宿主能力
 
 `node sdk.mjs capabilities` 显示 SDK 对应宿主的命令、事件、队列上限，以及原版适配器接受的权限和 Bridge 直接分发的动作。
+原生插件通过 `host.describe` 可读取 `maxSourcePageSize` 和 `maxCollectionPlaybackPages`。前者是来源每页的最大条数，后者是已起播的 `sources.playCollection` 歌单可续读的最大页码。旧版可能省略这两个字段。分页响应按实际请求的 `pageSize` 返回，并用 `hasMore` 指出是否还有下一页。内存队列容量 `queueCapacity` 只限制常驻窗口。
+
 安装版的 `echo-gpui --workshop capabilities` 显示当前构建提供的原生接口，输出和插件内的 `host.describe` 一致。
 
 如果插件启动必须依赖某个命令或事件，可在清单的 `gpui` 中添加 `requires`：
@@ -254,6 +266,97 @@ export function activate({ actions, playback, library }) {
 
 在 Windows 开发构建上运行 `npm run ui:inspect -- --lyrics-bar-test --screenshot`。它在独立测试库中打开已启用 `centered` 的歌词页，切换两首有不同封面的样例曲，实际触发鼠标和键盘事件并导出逐步 PNG 与 `lyrics-bar-results.json`。支持 `--lyrics-style <id>` 指定使用宿主底栏的歌词样式，或 `--exe <path>` 使用已有的 `ui-preview` 构建。需要已登录且未最小化的 Windows 桌面，以及支持 `gfxcapture` 的 FFmpeg。
 
+#### MV 透明浮层
+
+弹幕、注释和交互标记可以直接画在视频上。将 `pages.mvOverlay.transparent` 加入清单的 `gpui.requires.features`。在已有 MV 来源插件中注册一张 `mv-overlay` 页面，已有卡片时改用同一页面。返回 `overlay.mode: 'transparent'` 后，宿主不绘制底色、圆角、边框、阴影、标题栏或按钮，也没有定时收起。省略 `mode` 则保留原卡片。
+
+[离线示例](mv-overlay/plugin.mjs) 只使用内置的几条文字。将其中的 `registerOverlay` 和 `paintComments` 放进提供 MV 的插件，在 `async activate(ctx)` 中调用 `await registerOverlay(ctx)`。完整示例还要声明清单中的 `pages.mvOverlay.data`、`pages.mvOverlay.controls` 和 `pages.mvOverlay.avoid`。示例本身不注册视频来源。插件负责取得弹幕、缓存、选择当前时间段和安排轨道。宿主提供视频时钟、画布和交互区域。
+
+```js
+function drawOverlay(scene) {
+    const { draw } = scene;
+    scene.onUpdate(({ mv, position, width, height, data }) => {
+        const time = mv?.currentTime ?? position;
+        const text = data.line;
+        const box = draw.measureText(text, 24, true);
+        const x = width - (time % 8) / 8 * (width + box.width);
+        draw.clip(0, 0, width, height, () => draw.layer(0.95, () => {
+            draw.text(text, x, height / 2, 24, 0xffffffff, 0, true, {
+                stroke: { color: 0x101526cc, width: 1 },
+                shadow: { color: 0x00000080, x: 0, y: 2 },
+            });
+        }));
+    });
+}
+
+export function activate(ctx) {
+    ctx.pages.register('comments', { title: '弹幕', presentation: 'mv-overlay' }, ({ mvPlayback }) => ({
+        title: '弹幕',
+        overlay: {
+            mode: 'transparent', sourceId: mvPlayback?.sourceId ?? undefined,
+            rect: { x: 0.05, y: 0.12, w: 0.90, h: 0.46, unit: 'fraction' },
+            placementKey: 'comments-v1',
+        },
+        layout: { body: {
+            type: 'scene', key: 'comments', script: drawOverlay.toString(),
+            height: 320, maxFps: 0, data: { line: '一起去看海吧' },
+        } },
+    }));
+}
+```
+
+**时钟与换源**
+
+- `await ctx.mv.getPlayback()` 按查询时刻取样。只有当前选中来源的 MV 浮层能获得状态，离开舞台后返回 `null`。页面每次打开也会收到 `mvPlayback`。匹配期间 `sourceId` 可能为 `null`。
+- `const off = ctx.mv.onPlayback(({ type, playback }) => { … })` 订阅状态变化，`off()` 取消订阅。事件有 `stageEnter`、`sourceChanged`、`play`、`pause`、`seeking`、`seeked`、`seekCancelled`、`timeChanged`、`rateChanged`、`viewportChanged`、`visibilityChanged`、`overlayDataNeeded` 和 `stageExit`。退出事件的 `playback` 为 `null`。同步跳转也按顺序发出 `seeking`、`seeked`。
+- `currentTime` 是包含起点、对齐和手动偏移的视频秒数，已计入倍速。不要再次叠加偏移。用 `paused` 判断播放暂停，用 `playing` 判断画面是否推进。拖动进度后按绝对时间重算位置。场景在可见且画面推进时调用 `scene.onFrame(frame => …)`，随后调用必需的 `scene.onUpdate` 绘制。暂停期间停止连续回调，跳转完成、尺寸或数据变动时仍会单次重绘。无需定时器、逐帧请求或反复刷新页面。
+- `sourceId` 仅用于本次舞台内校验。宿主换源时自动刷新透明页，并拦截与当前视频不匹配的画面。异步加载前记住 `sourceId`，结果返回后丢弃已过期的数据，把有效数据的原始标识写入 `overlay.sourceId`。只更新数据时优先用 `ctx.mv.setOverlayData()`，布局或脚本改变时调用 `ctx.pages.invalidate('comments')`。省略标识时默认绑定到本次页面打开或动作开始时的视频。长期缓存请使用插件自己的视频和分集标识。
+- 同一首歌和分集切换画质时保持 `timingSourceLabel`（未指定时用 `sourceLabel`）不变。保持场景的 `key` 和 `script` 稳定即可保留闭包，更新 `data` 用 `scene.onData`。跳转、全屏切换和歌词显示变化不会重建场景。
+
+**分批更新长视频**
+
+清单声明 `pages.mvOverlay.data` 后，可调用 `ctx.mv.setOverlayData({sourceId, seekRevision, data, requestAt})`。它只替换当前透明场景的 `data`，保留画布、脚本闭包和控制卡。每批是完整时间窗口，最大 256 KiB JSON。积压时只保留最新一批，场景在下次绘制前收到 `onData`。暂停时更新也会重绘一次。返回 `true` 表示宿主已接收，绘制在随后完成。
+
+```js
+// readWindow 由插件提供。保留仍在屏幕上的条目，提前准备接下来的一段。
+function followVideo(ctx, readWindow) {
+    let generation = 0;
+    const off = ctx.mv.onPlayback(async ({type, playback}) => {
+        if (type === 'stageExit') {
+            generation++;
+            return;
+        }
+        if (!['sourceChanged', 'seeked', 'timeChanged', 'overlayDataNeeded'].includes(type)) return;
+        const current = ++generation;
+        if (!playback?.sourceId || playback.seeking) return;
+        const {sourceId, seekRevision, currentTime} = playback;
+        const rows = await readWindow(playback, Math.max(0, currentTime - 12), currentTime + 16);
+        if (current !== generation) return;
+        await ctx.mv.setOverlayData({sourceId, seekRevision, data: rows, requestAt: currentTime + 8});
+    });
+    return () => { generation++; off(); };
+}
+```
+
+- 用加载**开始时**的 `sourceId` 和 `seekRevision` 提交。已退场、换源或指定的跳转编号过期会返回 `false`。省略 `seekRevision` 可让整段数据跨跳转保留。若提供，跳转后先回退到页面初始数据，建议给异步场景设置空的初始时间窗口。
+- `requestAt` 是下次补数据的视频绝对秒数。浮层可见、正在播放且时钟到达该时间时触发一次 `overlayDataNeeded`。宿主把太近或已过去的请求推迟到当前时间至少 0.25 秒后。每次提交覆盖上次提醒，省略则取消。跳转、换源和退场也会取消提醒。插件可在 `seeked`、`sourceChanged` 等事件中提交新窗口。无需轮询。
+- `pages.mvOverlay.controls` 允许在同一插件另注册一张 `presentation: 'mv-controls'` 卡片，保留原设置表单和动作。该卡片只配合透明浮层使用，使用普通 `layout.body`，无需再次注册视频来源。默认收起，从「MV 设置」中浮层名称旁的调节按钮打开。指定新的非空 `overlay.revision` 可主动显示。修改样式后推送新的 `data`，不需要刷新整个透明页。
+- 「MV 设置」中的开关、位置锁和重置按钮由用户控制。隐藏会关闭绘制与命中。锁定只禁用拖动缩放，保留插件自定义点击。复位只清除当前布局保存的矩形，保留锁定和显示状态。`viewport.enabled`、`viewport.locked` 反映用户选择，`playback.visible` 反映实际显示状态。
+- `pages.mvOverlay.avoid` 在 `playback.viewport.avoid` 和 `frame.mv.avoid` 暴露 `playerBar`、`caption`、`hologram`、`transport`。每项是 `[x,y,w,h]` 或空值。坐标相对可见视频，转为浮层局部坐标时减去 `frame.mv.x/y`。播放栏和全息控件使用预留范围，即使短暂淡出也不来回挪动弹幕。普通字幕使用实测矩形。插件按需避让，宿主不传歌词内容。
+
+**尺寸与鼠标**
+
+- 示例的「弹幕设置」提供「显示调节手柄」。打开后能看到四角的缩放标记和「按住移动」握区。提示由示例绘制，不新增鼠标命中区。锁定位置时隐藏提示，恢复默认或重新加载插件后关闭。
+- `rect` 以实际可见视频左上角为原点，不含黑边。省略时铺满画面。默认单位 `px` 为逻辑像素，`fraction` 为各轴的 0–1 比例。宽高必须为正，宿主把矩形限制在视频内。用户拖动或缩放后按插件、页面和 `placementKey` 保存比例，重启、调整窗口和全屏时重新换算。保存值优先，更换 `placementKey` 可启用新的初始布局。
+- 拖动浮层上部中央可移动，默认握区宽 100、高 22 逻辑像素，距顶边 44，小浮层会相应缩小。拖四边或四角可缩放。用 `regions: [{action: 'move', rect: {x: 0, y: 0, w: 100, h: 28}}]` 自定义最多 32 个区域，坐标相对浮层，动作可选 `move/n/s/e/w/ne/nw/se/sw`。传 `[]` 禁用宿主手势。`draw.hit` 和 `draw.slider` 可另设动作，其他区域鼠标穿透，播放栏和设置面板优先响应。
+- `layout.body` 使用单个绘图场景，不接管键盘、滚轮、全屏快捷键、音频或 GPU 着色器。`height` 仍按普通场景填写，运行时以 `frame.width/height` 为准。`frame.mv` 提供视频时钟、`videoWidth/videoHeight`、`x/y`、`fullscreen` 和 `scaleFactor`。所有坐标和字号均为逻辑像素，宿主处理 DPI。默认上限 60 帧，`maxFps: 0` 跟随屏幕刷新。
+
+**绘制**
+
+颜色为无符号、非预乘的 `0xRRGGBBAA`，末字节 `00` 全透明、`ff` 不透明，例如 `0xffffff80` 为约半透明白色。`overlay.opacity` 和 `draw.layer(alpha, fn)` 取值 0–1，逐层乘入绘制透明度。`visible: false` 或整层透明度为 0 时停止绘制和命中。`draw.clip` 同时裁剪绘制和命中区域。`draw.measureText(text, size, bold)` 使用与 `draw.text` 相同的单行字体，返回文字推进宽度和行高，不含描边与阴影。文字的 y 为行中线，描边宽度 0–4，阴影偏移每轴 ±32。每帧最多测量 256 次、合计 16 KiB，单次最多 1024 字节。大量弹幕应缓存测量结果，只传入当前时间窗口的数据。
+
+运行 `node mv-overlay/check.mjs` 离线检查分批补数据、暂停跳转、换源、设置与调节手柄。在 SDK 目录运行 `node sdk.mjs preview mv-overlay --page comments --scene-width 1280 --scene-frames 6` 查看单页绘图统计。无窗口预览使用模拟时钟和估算字宽，实际字形、交互和 DPI 以桌面客户端为准。完整字段见[类型声明](starter/echo-workshop.d.ts)。
+
 #### 在 MV 页上浮动的卡片
 
 声明 `pages.mvOverlay` 后，用 `pages.register(id, { title, presentation: 'mv-overlay' }, open)` 注册一张卡片，每个插件最多一张。当本插件的 MV 来源正在歌词页的视频舞台播放时，宿主把它放在右上角，宽 372 逻辑像素，使用深色配色。卡片的外框、入场和退场、高度变化时的过渡由宿主负责。右上角固定放「MV 设置」和关闭两个按钮，首行内容需在右侧留出约 64 像素。
@@ -293,8 +396,8 @@ node sdk.mjs preview my-shelf --action page.action.open
 | 用途 | 能力名 |
 | --- | --- |
 | 表单和返回 | `fieldSubmit`、`fieldControls`、`choiceCommit`、`rangeRail`、`rangeKeyboardStep`、`escape` |
-| 页面布局与导航 | `scrolledHeader`、`footer`、`popover`、`pageLink`、`overlay` |
-| 列表与曲目行 | `gridMore`、`gridWindow`、`fullRow`、`trackActivation`、`rowContextMenu`、`hoverSwap`、`hoverActionAppearance` |
+| 页面布局与导航 | `scrolledHeader`、`footer`、`popover`、`menuPopover`、`popoverDismiss`、`popoverDialog`、`pageLink`、`overlay` |
+| 列表与曲目行 | `gridMore`、`gridWindow`、`gridWindow.columns`、`fullRow`、`trackActivation`、`rowContextMenu`、`rowContextMenuButton`、`rowPrimaryOnClick`、`gridWindow.scrollKey`、`hoverSwap`、`hoverActionAppearance` |
 | 播放状态与绘制 | `playingIndicator`、`retainImages`、`keyedTransition`、`enterTransition`、`progress`、`progressStyles`、`canvas` |
 
 排序等选项可以声明 `control: { kind: 'choice', options, commit: { method: 'page.action.sort' } }`。用户改选时，宿主先更新字段值，再将完整的 `fields` 和动作的 `input` 作为 `data` 交给插件。省略 `commit` 可继续配合「应用」按钮提交。
@@ -452,11 +555,11 @@ node sdk.mjs preview lrc-source --action page.action.save --fields '{"limit":"2"
 
 ### 原生主题扩展
 
-主题包的 `theme.json` 提供原版 ECHO 也能读取的配色。要在 GPUI 里启用签名装饰，在同一目录放 `gpui-theme.json`，并把它列进清单的 `files`。原版 ECHO 会忽略这个文件，同一个包在两边都能用。宿主的 `features` 含 `themes.native` 时支持该扩展。字段见 [Schema](schemas/gpui-theme.schema.json)，完整示例见 [The Dark Side of the Moon](../../extensions/dark-side-of-the-moon/)。
+主题包的 `theme.json` 提供原版 ECHO 也能读取的配色。要在 GPUI 里启用签名装饰，在同一目录放 `gpui-theme.json`，并把它列进清单的 `files`。原版 ECHO 会忽略这个文件，同一个包在两边都能用。宿主的 `features` 含 `themes.native` 时支持该扩展。字段见 [Schema](schemas/gpui-theme.schema.json)，完整示例见 [The Dark Side of the Moon](extensions/dark-side-of-the-moon/README.md)。
 
 - `light`、`dark` 各给一套装饰色：`titlebar` 是标题栏三段晕染，`selected` 是侧栏选中的两色，`progress` 是进度两色，`like` 是喜欢的红心，`mark` 是页签标记的颜色。`wash` 和 `washAngle` 给整个窗口铺三色渐变底。`spectrum` 是由低到高的六段光谱，供下列光谱部件使用；省略时宿主把进度两色拆成六段。
 - `mark` 是当前页签下的标记，可选 `zigzag`、`meter`、`wave`、`cursor`、`dimension`、`seal` 和 `prism`。
-- `heroImage` 是相对包目录的静态 PNG，最大 2 MiB，每边最多 1536 像素。图片也要列入清单。首页按内容宽度调整插画和播放区，窄窗缩小插画并为歌词留出整行。启用自定义壁纸或高对比度时保留普通首页。分享码只含图片摘要，跨设备请使用完整主题包。示例见 [FINAL](../../extensions/final/README.md)。
+- `heroImage` 是相对包目录的静态 PNG，最大 2 MiB，每边最多 1536 像素。图片也要列入清单。首页按内容宽度调整插画和播放区，窄窗缩小插画并为歌词留出整行。启用自定义壁纸或高对比度时保留普通首页。分享码只含图片摘要，跨设备请使用完整主题包。示例见 [FINAL](extensions/final/README.md)。
 - `parts` 打开签名部件，每项只改对应组件的画法，交互和布局不变。宿主不认识的部件或取值按标准画法处理，所以新写的主题在旧版本上也能应用。
 
 | 部件 | 取值 | 效果 |
@@ -553,7 +656,7 @@ echo-gpui --workshop release-feed my-plugin-1.2.0.zip https://plugins.example.co
 
 原生 GPUI 插件在 `activate` 中使用 `context.podcasts.registerDirectory(id, { title }, search)`。每个插件最多注册四个目录。回调接收 `{ query, limit, signal }` 并返回 `{ title, author?, feedUrl }[]`。每次搜索最多调用四个目录，每个目录最多返回 12 条。订阅链接使用公开 HTTP(S) RSS 地址。网络关闭或私密收听时跳过目录查询。
 
-用户在「收听」提交关键词时才发起查询。请在插件说明中写明接收关键词的服务。用户点击订阅后，宿主按普通 RSS 订阅流程获取节目，目录结果本身不会写入订阅库。见[独立插件示例](../../extensions/podcast-directory/plugin.mjs)。
+用户在「收听」提交关键词时才发起查询。请在插件说明中写明接收关键词的服务。用户点击订阅后，宿主按普通 RSS 订阅流程获取节目，目录结果本身不会写入订阅库。见[独立插件示例](extensions/podcast-directory/plugin.mjs)。
 
 ## 从原版 ECHO 迁移
 
@@ -688,6 +791,9 @@ GPUI 应用包内可映射的布局、字号、行距、上下文透明度、颜
 - `context.pages.register(id, {title}, open)` 在侧栏加入独立页面。点击后，宿主调用
   `open({signal})` 获取页面数据，并在主内容区渲染。一个插件可以注册多个不同 ID 的页面，
   用户可在侧栏切换，也可用返回和前进再次打开。
+- 在 `context.pages.register` 的第二个参数或原版清单的 `contributes.panels[]` 中设置 `sidebarIconPath`，每个页面可以使用不同的侧栏图标。参见[入门模板](starter/plugin.mjs)。
+  只传 SVG 的路径数据 `d`，最多 1024 字节。按 24 × 24 坐标绘制，宿主使用 1.9 宽的圆头描边，无填充，颜色跟随主题和选中状态。图标不改变页面的侧栏可见性。
+  用 `(await context.describe()).features.includes('pages.sidebarIconPath')` 查询支持情况。允许显示默认图标时可以直接传入，省略、路径格式错误或宿主版本较旧时都会沿用默认图标。
 - 在支持 `pages.sidebarVisibility` 的宿主中，可用 `sidebar: false` 注册不显示在侧栏的页面。
   页面仍可从插件管理或 `pageLink` 打开。主歌词、桌面歌词、伴随歌词和歌词设置页面
   默认隐藏侧栏入口；需要快捷入口时显式设置 `sidebar: true`。
@@ -732,6 +838,21 @@ async function appendFirstMatch({ sources, queue }, source, query) {
 - 在提供方的 `{search, resolve}` 中加入可选的 `browse({collectionId, page, pageSize, signal})`。首次浏览传入 `null`，后续传入之前返回的集合 ID。返回 `{tracks, collections, hasMore}`，集合形如 `{kind: 'album' | 'playlist' | 'folder', id, title}`。每页曲目与集合共计最多 24 项，按请求的页大小返回。
 - 在消费方用 `sources.browse(source, null, options)` 展示根目录，用 `sources.browse(source, collection.id, options)` 打开集合。曲目可提交到 `play`、`append` 或 `playNext`。目录和队列只需稳定 ID、标题及可选的艺人、专辑和时长（秒）。
 - 播放会话在需要播放源曲目时调用提供方的 `resolve`。公开目录结果与队列快照都不带播放 URL 或 bearer。将签名地址和鉴权留在 `resolve`，在恢复队列时启用相同提供方并保持曲目 ID 稳定。
+
+### 在本机歌曲起播前匹配音源
+
+在 `gpui.requires.features` 声明 `sources.localMatch`。若读取其他插件的目录，还需声明 `sources.catalog` 和实际使用的命令。在激活时注册一次。宿主按插件 ID 顺序选取第一个已启用的匹配器，在准备播放或预加载本机有损曲目时调用。隐私模式或禁用网络时跳过。
+
+~~~js
+sources.registerLocalMatch(async ({ track, signal }) => {
+    // findSameRecording 由插件实现，核对艺人、版本和时长。
+    const hit = await findSameRecording(track, signal)
+    signal.throwIfAborted()
+    return hit ? [{ source: hit.source, track: hit.track, lyricsProvider: hit.lyricsProvider }] : []
+})
+~~~
+
+输入见 [LocalMatchTrack](starter/echo-workshop.d.ts)。时长单位为秒，扩展名可为空，`alias` 是可选的谱面别名。按偏好返回至多三条已注册目录的稳定引用，必须有正时长和 `providerTrackId`。可选的 `lyricsProvider` 属于同一个音源插件。不要提交队列、返回 URL 或传递凭据。收到取消信号后停止查询。匹配、解析及 FLAC 头部校验共用 2.25 秒，超时保留本地音源。候选的精确歌词标识可单独生效。宿主保留原队列和本地歌词编辑身份。
 
 ### 在独立 Core 播放
 
@@ -1096,7 +1217,19 @@ node sdk.mjs preview my-library --command inspect-session --input '{"query":"fir
 
 支持 `pages.rangeRail` 的宿主接受范围控件的 `rail: { fill, track }`。两种颜色均使用 `#RRGGBB`。轨道高 2 逻辑像素，保留 20 逻辑像素的可点击区域，滑块在悬停和拖动时显示。
 
+##### 菜单浮层
+
+宿主声明 `pages.popoverAnchor` 时，给当前展开的页头 `pressable` 设置 `popoverAnchor: true`，菜单会对齐按钮左边缘并在内容区域内避让。垂直位置由 `popover.top` 指定。每个页头最多标记一个按钮。宿主声明 `pages.disclosure` 时，可用 `{ type: 'disclosure', expanded: true }` 显示展开箭头，收起时将 `expanded` 设为 `false`。
+
+宿主声明 `pages.menuPopover` 时，可在 `layout.popover` 中设置 `menuMaxHeight`（80–960 的整数，单位为逻辑像素）。宿主提供原生菜单背景、内边距、入场动画和隐藏滚动条的纵向滚动。需要并排显示两级选项时，在同一个 `node` 中用一行容纳两列。省略该字段时保留普通浮层样式。
+
+宿主声明 `pages.popoverDialog` 时，`layout.popover.dialog` 可将浮层居中放在页面内。须提供 `dismiss`，不能同时设置 `menuMaxHeight`。仍需传入 `top`（可设为 0），居中时忽略定位参数。对话框固定 `header` 和 `footer`，仅中间的 `popover.node` 滚动。`height` 为 240–960 的整数，单位为逻辑像素，实际高度受页面限制。用有效 ID 作为 `scrollKey`，刷新结果时换一个 ID 可回到顶部。可选的 `findField` 指向页面已有字段，按 Ctrl+F 或 Cmd+F 时聚焦并全选该字段。
+
+宿主声明 `pages.popoverDismiss` 时，可为 `layout.popover.dismiss` 提供关闭整个菜单的页面动作。点击列表、页头空白或页面外部，以及滚动下方列表时都会触发该动作。列表上的首次点击只关闭菜单。页头按钮可直接切换菜单。页面的 `escape` 可单独指定返回上一级的动作。
+
 ##### 行右键菜单
+
+宿主声明 `pages.rowContextMenuButton` 时，已有 `contextMenu` 的行可以设置 `contextMenuButton: true`。宿主会在行尾添加「更多」按钮，打开同一份右键菜单。
 
 宿主声明 `pages.rowContextMenu` 时，`type: "row"` 可选填 `contextMenu`。菜单包含 1–8 项，可在行上右键打开，或聚焦该行后按菜单键或 `Shift+F10`。列表滚动时宿主会关闭行菜单。动作项为 `{ kind: "action", label, method, input?, icon? }`，与该页面已有按钮使用同一动作处理器。复制项为 `{ kind: "copyText", label, text }`，仅在用户选择菜单项时复制文本。标签最多 256 字节，方法名最多 128 字节，复制文本最多 4096 字节。旧版宿主可通过 `host.describe` 检查能力并省略该字段。
 
@@ -1104,7 +1237,23 @@ node sdk.mjs preview my-library --command inspect-session --input '{"query":"fir
 
 支持 `pages.keyedTransition` 的宿主可用 `keyedTransition` 包住单个文本或图片。每个页面内的 `id` 需唯一，`revision` 变化时显示当前和上一个节点，并按 `enter` 和 `exit` 定义淡入、淡出和纵向偏移。固定尺寸的图片可指定缩放比例。界面尊重系统减少动效设置。
 
-支持 `pages.enterTransition` 时，`{ type: "enterTransition", node, enter }` 可为一组控件设置入场淡入和纵向偏移。同一位置刷新数据时沿用正在进行的入场，系统减少动效时直接显示控件。
+支持 `pages.enterTransition` 时，`{ type: "enterTransition", node, enter }` 可为一组控件设置入场淡入和纵向偏移。同一位置刷新数据时沿用正在进行的入场，系统减少动效时直接显示控件。支持 `pages.enterTransition.revision` 时可设置 `revision`（1–640 字节的字符串），同一位置切换内容时更改该值可重新播放入场。保持原值可避免背景刷新打断动画。
+
+支持 `pages.rowPrimaryOnClick` 时，独立的 `row` 可设置 `primaryOnClick: true`。`contextMenu` 首项须为 `action`，点击行空白或用键盘激活该行执行首项。行内的 `button`、`pressable` 和菜单按钮独立响应。
+
+支持 `pages.gridWindow.columns` 时，固定高度的虚拟网格可将 `maxColumns` 设为 1–16。宿主按 `minItemWidth` 和可用宽度排布，`offset`、`total` 和 `request` 收到的 `index` 一律按条目计数。窗口切片须能覆盖可见区域，并在两端预留一些条目。可设置 `grid.more`，在接近已加载数据末尾时自动取下一批。旧宿主使用单列切片。
+
+支持 `pages.backdrop` 时，分组的 `style.backdrop` 可在内容背后铺放 `image` 和双色渐变。用 `from`、`to` 设置两端颜色，`angle` 取 0–360 度，`fromOpacity`、`toOpacity` 是 0–100 的不透明度百分比。图片未到时显示纯渐变。支持 `pages.hoverLift` 时可为封面按钮设置 `hover: "lift"`，指针进入时轻微抬起，离开时平滑回落。支持 `pages.minLayoutWidth` 时，`style.minLayoutWidth` 可在内容区过窄时隐藏次要分组，单位为逻辑像素。
+
+支持 `pages.gridWindow.scrollKey` 时，可为 `grid.window.scrollKey` 指定有效 ID。回到同一列表时复用该 ID 可恢复滚动位置。当前页面最多保留 64 个位置，重置筛选时应使用新的 ID。
+
+支持 `pages.retainOnReturn` 时，侧栏页面可在返回的页面对象中设置 `retainOnReturn: true`。切回时先显示上一次的列表，再调用页面打开函数刷新。宿主只在当前窗口的内存中保留最近一个符合条件的列表，运行实例退出或被替换后失效。仅用于可安全再次显示的公开内容。页面须隐藏宿主标题栏，使用非空的 `layout.key`、`layout.retainImages` 和 `grid.window.scrollKey`，窗口最多 64 行，字段仅限非敏感搜索框。弹窗和场景不保留。
+
+进入侧栏页面时，打开回调会收到 `mounting: true`，后台刷新时省略。插件可据此收起上次的临时菜单。可选参数 `retainedLayoutKey` 与当前布局键相同时，可省略已上传的图片，仍需返回完整布局。首次打开或缓存失效时该参数缺省，插件应照常提供当前窗口的图片。
+
+支持 `pages.gridWindow.scrollToIndex` 时，可在操作响应中设置 `grid.window.scrollToIndex`，将指定单元格所在行滚到视口顶部。索引从 0 开始，按整个列表计数，目标必须包含在本次返回的窗口内。仅在用户请求定位时发送，刷新封面和滚动续页时省略。支持 `pages.glyph.locate` 时可使用 `locate` 图标。
+
+支持 `pages.gridWindow.animateChanges` 时，设置 `grid.window.animateChanges: true` 可在切换布局键时让首屏曲目依次入场，延迟加载的图片单独淡入。滚动更新 `offset` 时沿用原布局键即可保持列表稳定。
 
 支持 `pages.progress` 的宿主可用 `{ type: 'progress', id, value }` 显示主题强调色的细进度条。`value` 为 0–1，同一页面刷新时按相同 `id` 从当前位置缓动到新值。省略 `value` 时来回滑动，表示进度未知。每页最多 16 个，`id` 需唯一。界面尊重系统减少动效设置。
 
@@ -1129,6 +1278,28 @@ node sdk.mjs preview my-library --command inspect-session --input '{"query":"fir
 - 声明 `audio:stereo-telemetry` 后调用 `audio.visualization.open(options)`。按返回的 `intervalMs` 调用 `read(id)`，结束时调用 `close(id)`。原生 Audio Host 可提供短窗波形、双声道频谱、声道平衡和相位相关性。设置 `{ measurements: true, loudness: true }` 读取声道峰值、RMS 和可用的响度指标。设备切换、曲目切换和过期时应重新申请订阅。
 
 运行 `node sdk.mjs preview lyrics-view` 查看示例。安装宿主请从「插件」打开示例页面。
+
+#### 把独立播放器接入原生播放栏与歌词页
+
+在本机桌面会话中，插件可以自行输出音频，通过 `ctx.playback.registerExternal` 同步原生界面。启用时注册一次，旧宿主没有此方法时保留插件自己的控件。完整字段见 [ExternalPlaybackSnapshot 和 ExternalPlaybackControl](starter/echo-workshop.d.ts)。
+
+```js
+const publish = ctx.playback.registerExternal?.(async command => {
+    if (command.trackId !== player.currentId) throw Error('曲目已更换');
+    if (command.action === 'yield') return player.pause(command.signal);
+    await player.control(command);
+});
+// 收到播放器的真实状态后调用。首次接管或重新开始播放时设 claim。
+await publish?.({
+    trackId: player.currentId, title: player.title, artist: player.artist,
+    status: player.status, positionSeconds: player.position, durationSeconds: player.duration,
+    coverUrl: player.cover, lyrics: player.lrc, canSeek: true, claim: true,
+});
+```
+
+- 播放时宿主会推进进度，曲目、状态、定位或可用操作变化时再同步。位置和时长均为秒，音量是 0–100 的整数。封面可选公开 HTTPS 地址或 `coverData`（PNG/JPEG 数据 URL，图片最大 320 KiB、2048 × 2048），歌词可提供最多 256 KiB 的 LRC 文本。同一首歌省略封面或歌词时沿用上次内容，传入空字符串可清除内联歌词。相同插件和曲目 ID 共用用户导入的歌词。
+- 普通更新省略 `claim`。返回值为 `false` 时当前界面未被该插件占用。用户切回本地播放或其他播放器后会收到 `yield`，应暂停自身并停止接管，直到用户再次发起播放。断开、退出或切换设备时调用 `await publish?.(null)`。宿主也会在进程退出后清理。
+- `canToggle` 默认开启，定位和上下首默认关闭。省略音量会禁用调节。收到指令后检查曲目 ID 和取消信号，按设备回报更新状态。外部音频不会进入 ECHO 的音效或独占输出链路，队列仍由原播放器管理。连接独立 Core 时此接口不可用。
 
 #### 在歌词样式里实现播放控件
 
@@ -1239,6 +1410,8 @@ pages.register('reader', {
 - `pages.glyph.repeatOne` 提供单曲循环图标 `repeatOne`。
 
 `pages.lyricsStyles.presets` 允许主歌词样式声明 `lyricsPreset: { capture, apply }`，供宿主保存并恢复最多 16 KiB 的可移植参数。`pages.lyricsStyles.accessories` 允许桌面和伴随歌词分别注册、选择和恢复样式，并复用缩略图和设置入口。
+原生插件可以从页面动作调用 `hostInvoke('files.pickPath', { kind: 'file' })` 或传入 `{ kind: 'directory' }`。系统对话框只返回用户选择的单个本机路径，取消返回 `null`。插件负责校验文件类型、大小和内容。先在 `host.describe` 的 `commands` 中检查 `files.pickPath`，缺少时可提供手填路径。后台任务、独立控制器和旧版插件不可调用。
+
 需要导入曲目参数等较大的 JSON 时，在清单声明 `files.importJson`，从页面动作调用 `hostInvoke('files.importJson')`。系统对话框只读取用户选定的一份 JSON 对象，最多 2 MiB。插件收到解析后的对象，取消时收到 `null`。
 
 #### 原生画布、封面配色和在线缓存

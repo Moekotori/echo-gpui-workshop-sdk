@@ -61,6 +61,10 @@ export interface WorkshopBoxStyle {
     radius?: number;
     width?: number;
     background?: string;
+    /** A cover image and two gradient stops, rendered behind the contents. Opacities are percentages. Requires pages.backdrop. */
+    backdrop?: { image?: string; from: string; to: string; angle?: number; fromOpacity?: number; toOpacity?: number };
+    /** Hide this optional group below the specified page content width, in logical pixels. Requires pages.minLayoutWidth. */
+    minLayoutWidth?: number;
     tint?: string;
     nowrap?: boolean;
     border?: boolean;
@@ -82,7 +86,7 @@ export type WorkshopGlyph =
     | 'search' | 'user' | 'folder' | 'list' | 'grid' | 'download' | 'check'
     | 'play' | 'pause' | 'refresh' | 'left' | 'right' | 'settings' | 'close' | 'music'
     | 'heart' | 'shuffle' | 'podcast' | 'phone' | 'shield' | 'sparkles' | 'mic' | 'album' | 'playlist' | 'clock'
-    | 'chat' | 'plus' | 'up' | 'repeatOne';
+    | 'chat' | 'plus' | 'up' | 'repeatOne' | 'locate';
 export type CanvasCommand =
     | { type: 'rect'; x: number; y: number; width: number; height: number; color: string }
     | { type: 'polyline'; points: [number, number][]; color: string; width: number };
@@ -191,6 +195,78 @@ export interface SceneSliderInput<T = Json> {
     x:number; y:number;
 }
 
+/** MV geometry uses logical pixels unless unit is 'fraction' (0..1). */
+export interface MvRect {
+    x: number; y: number; w: number; h: number; unit?: 'px' | 'fraction';
+}
+/** [x, y, width, height] in video-relative logical pixels, clipped to the picture. */
+export type MvReservedRect = readonly [number, number, number, number];
+export interface MvOverlayAvoid {
+    playerBar: MvReservedRect | null;
+    caption: MvReservedRect | null;
+    hologram: MvReservedRect | null;
+    transport: MvReservedRect | null;
+}
+export interface MvOverlayUpdate {
+    /** Use the ID and optional seek revision from BEFORE loading the data. */
+    sourceId: string;
+    /** If supplied, discard this window on a seek and reject late completions. */
+    seekRevision?: number;
+    /** Replace scene.data, up to 256 KiB of JSON. null is a valid payload. */
+    data: Json;
+    /** One overlayDataNeeded event at this absolute video time, at least 250 ms ahead.
+     * Replaced by each update. Cancelled on seek, source change or stage exit. */
+    requestAt?: number;
+}
+export interface MvOverlayViewport {
+    /** Visible video after crop and letterboxing. */
+    videoWidth: number; videoHeight: number;
+    /** Overlay relative to the top-left of the visible video, in logical pixels. */
+    x: number; y: number; w: number; h: number;
+    scaleFactor: number; fullscreen: boolean;
+    /** User's visibility and geometry lock preferences for this page and placement. */
+    enabled: boolean; locked: boolean;
+    /** Requires pages.mvOverlay.avoid. Reserved boxes do not contain lyric content. */
+    avoid: MvOverlayAvoid;
+}
+export interface MvPlayback {
+    /** Null while waiting for a video. Opaque, stable across quality changes. */
+    sourceId: string | null; providerId: string | null; trackId: string | null;
+    sourceLabel: string | null; page: number | null;
+    /** Video seconds after start, alignment and manual offsets. Duration 0 means unknown. */
+    currentTime: number; duration: number; playbackRate: number;
+    paused: boolean; playing: boolean; seeking: boolean; seekRevision: number;
+    visible: boolean; viewport: MvOverlayViewport | null;
+}
+export type MvPlaybackEvent =
+    | { type: 'stageExit'; playback: null }
+    | { type: 'stageEnter' | 'sourceChanged' | 'play' | 'pause' | 'seeking' | 'seeked'
+        | 'seekCancelled' | 'timeChanged' | 'rateChanged' | 'viewportChanged' | 'visibilityChanged'
+        | 'overlayDataNeeded';
+        playback: Readonly<MvPlayback> };
+export interface TransparentMvOverlay {
+    /** Requires pages.mvOverlay.transparent. Use a scene as layout.body. */
+    mode: 'transparent';
+    visible?: boolean;
+    /** Set to the ID of the data being drawn. Defaults to the ID when open() began. */
+    sourceId?: string;
+    /** Initial bounds. Omit for the entire video. User placement takes precedence. */
+    rect?: MvRect;
+    /** Change to start from a new initial rect. Stable across ordinary data refreshes. */
+    placementKey?: string;
+    /** 0..1, applied to all draw calls. */
+    opacity?: number;
+    /** Relative to the overlay. Omit for edges, corner grips and a top-center drag area.
+     * Pass [] to disable host gestures. draw.hit/slider are independent. */
+    regions?: Array<{ action: 'move'|'n'|'s'|'w'|'e'|'nw'|'ne'|'sw'|'se'; rect: MvRect }>;
+}
+export interface SceneTextEffects {
+    stroke?: { color: number; width: number };
+    shadow?: { color: number; x: number; y: number };
+}
+export type MvSceneClock = Pick<MvPlayback, 'currentTime'|'duration'|'playing'|'paused'|'seeking'|'seekRevision'|'playbackRate'>
+    & Omit<MvOverlayViewport, 'w'|'h'|'enabled'> & {sourceId: string};
+
 /** Coordinates and dimensions in logical pixels. Color values are unsigned 0xRRGGBBAA. */
 export interface SceneDraw {
     channel(index:0|1|2|3,x:number,y?:number,z?:number,w?:number):void;
@@ -199,7 +275,11 @@ export interface SceneDraw {
     circle(x:number, y:number, r:number, color:number): void;
     line(x:number, y:number, x2:number, y2:number, color:number, width?:number): void;
     /** y is the vertical center. Use align 0, 0.5, 1 for left, center, right. */
-    text(text:string, x:number, y:number, size:number, color:number, align?:number, bold?:boolean): void;
+    text(text:string, x:number, y:number, size:number, color:number, align?:number, bold?:boolean, effects?:SceneTextEffects): void;
+    /** Native single-line advance and line box height, using the same font as text(). */
+    measureText(text:string, size:number, bold?:boolean): {width:number; height:number};
+    /** Multiplies child draw opacity (0..1). Nesting multiplies. */
+    layer(opacity:number, paint:()=>void):void;
     /** Index into the scene's images. Positive angles rotate clockwise in radians. */
     image(index:number, x:number, y:number, w:number, h:number, opacity?:number, circle?:boolean, angle?:number): void;
     /** Source is a normalized rectangle in the atlas. Tint is 0xRRGGBB. */
@@ -214,6 +294,8 @@ export interface SceneDraw {
 }
 
 export interface SceneFrame<T = Json> {
+    /** Present on a transparent MV overlay. width/height are its local drawing size. */
+    mv: MvSceneClock | null;
     width:number; height:number; time:number; dt:number; position:number;
     sequence:number; playing:boolean; reducedMotion:boolean;
     input:{ focused:boolean; pinch:number; touch:boolean; events:Array<{
@@ -238,6 +320,9 @@ export interface SceneGroup<T = Json> {
 }
 export interface WorkshopScene<T = Json> {
     data:T; draw:SceneDraw;
+    /** MV only, called before onUpdate while visible and advancing. No ticks while paused. */
+    onFrame(callback:(frame:SceneFrame<T> & {mv:MvSceneClock})=>void): void;
+    /** Draw the frame. Also runs once for a paused still on load, resize, seek or data change. */
     onUpdate(callback:(frame:SceneFrame<T>)=>void): void;
     /** Called before the first frame of a new snapshot on a keyed scene. */
     onData(callback:(next:T, previous:T)=>void):void;
@@ -269,7 +354,7 @@ export type WorkshopNode =
     | { type:'appMount'; page:string; player?:boolean }
     | { type:'panelMount'; page:string; left?:boolean }
     | { type:'sceneMount'; slot:'overlay'|'player'|'ribbon'; page:string }
-    | { type: 'row'; children: WorkshopNode[]; style?: WorkshopBoxStyle; contextMenu?: WorkshopRowMenuItem[] }
+    | { type: 'row'; children: WorkshopNode[]; style?: WorkshopBoxStyle; contextMenu?: WorkshopRowMenuItem[]; contextMenuButton?: boolean; primaryOnClick?: boolean }
     | { type: 'column'; children: WorkshopNode[]; style?: WorkshopBoxStyle }
     | { type: 'canvas'; height: number; commands: CanvasCommand[] }
     /** A bounded WGSL echoColor(uv: vec2<f32>, time: f32) -> vec3<f32> function. */
@@ -284,7 +369,7 @@ export type WorkshopNode =
     /** Tween a subtree in logical pixels and opacity on the host frame clock. Requires pages.animatedTransform. */
     | { type: 'animatedTransform'; id: string; x: number; opacity: number; durationMs: number; node: WorkshopNode }
     /** Fade in a subtree once on mount. Requires pages.enterTransition. */
-    | { type: 'enterTransition'; node: WorkshopNode; enter: Omit<WorkshopLayoutMotion, 'scale'> }
+    | { type: 'enterTransition'; revision?: string; node: WorkshopNode; enter: Omit<WorkshopLayoutMotion, 'scale'> }
     /** Post-DSP spectrum for the local track clock, rendered by the native lyrics window. Requires pages.liveSpectrum. */
     | { type: 'liveSpectrum'; sequence: number | null; height: number; bars: number; ink: string; opacity: number;
         gain: number; gate: number; exponent: number; attackMs: number; releaseMs: number; minimumLevel: number;
@@ -294,11 +379,14 @@ export type WorkshopNode =
     | { type: 'field'; id: string; compact?: boolean; hideLabel?: boolean; inline?: boolean }
     | { type: 'button'; action: WorkshopAction; appearance?: 'primary' | 'quiet' | 'outline' | 'tab'; icon?: WorkshopGlyph; iconOnly?: boolean; selected?: boolean; pill?: boolean; disabled?: boolean; size?: 'small' | 'regular' | 'large' }
     /** `hover: 'fade'` suits artwork tiles; the default surface highlight suits rows. */
-    | { type: 'pressable'; action: WorkshopAction; children: WorkshopNode[]; style?: WorkshopBoxStyle; hover?: 'surface' | 'fade' | 'none';
+    | { type: 'pressable'; action: WorkshopAction; children: WorkshopNode[]; style?: WorkshopBoxStyle; hover?: 'surface' | 'fade' | 'lift' | 'none';
+        /** pages.popoverAnchor allows one trigger per header to align the open popover. */
+        popoverAnchor?: boolean;
         /** `track` follows the user's single/double-click-to-play setting; a click that does not play selects the row. */
         activation?: 'click' | 'track' }
     /** The library's now-playing bars; still while `playing` is false. */
     | { type: 'playingIndicator'; playing?: boolean }
+    | { type: 'disclosure'; expanded?: boolean }
     | { type: 'pageLink'; page: string; label: string; icon?: WorkshopGlyph }
     | { type: 'icon'; glyph: WorkshopGlyph; size?: number; color?: string; accent?: boolean }
     /** In a grid, takes a line of its own (e.g. a section heading); elsewhere renders `node`. */
@@ -350,7 +438,22 @@ export interface WorkshopLayout {
     /** Native controls or decoration over a lyrics frame or GPU surface. */
     frameOverlay?: WorkshopNode;
     /** An overlay aligned to the page edge. Width is 160–640, top is 0–240 logical pixels. */
-    popover?: { width: number; top: number; atStart?: boolean; node: WorkshopNode };
+    popover?: {
+        width: number;
+        top: number;
+        atStart?: boolean;
+        menuMaxHeight?: number;
+        dismiss?: WorkshopAction;
+        node: WorkshopNode;
+        /** pages.popoverDialog requires dismiss and excludes menuMaxHeight. Only node scrolls. */
+        dialog?: {
+            header: WorkshopNode;
+            footer: WorkshopNode;
+            height: number;
+            scrollKey: string;
+            findField?: string;
+        };
+    };
     /** Stretch this image behind the page content. */
     backgroundImage?: string;
     /** `more` runs once the list nears its end; return the page with the next items appended. */
@@ -360,8 +463,9 @@ export interface WorkshopLayout {
         gap?: number;
         items: WorkshopNode[];
         more?: WorkshopAction;
-        /** Fixed-height single-column slice. The host adds `index` to the request input. */
-        window?: { offset: number; total: number; itemHeight: number; request: WorkshopAction };
+        /** Fixed-height slice. With pages.gridWindow.columns, maxColumns may exceed 1.
+         * Offset, total and the host-supplied request input index count individual items. */
+        window?: { offset: number; total: number; itemHeight: number; scrollKey?: string; scrollToIndex?: number; animateChanges?: boolean; request: WorkshopAction };
     };
     maxWidth?: number;
     accent?: string;
@@ -380,17 +484,21 @@ export interface WorkshopPage {
         lanes: number;
         leadMs: number;
         notes: string;
+        /** Reload a locally selected skin when this unsigned revision changes. */
+        skinRevision?: number;
     };
     layout?: WorkshopLayout;
     title: string;
     /** Hide the host's title row when the page is opened from the sidebar. */
     hideHeader?: boolean;
+    /** Opt in to restoring the last non-sensitive sidebar grid while open() refreshes it.
+     * Requires pages.retainOnReturn, hideHeader, retainImages and grid.window.scrollKey. */
+    retainOnReturn?: boolean;
     /** Run on Escape or Back instead of leaving the page, e.g. to close a detail view. */
     escape?: WorkshopAction;
-    /** For an `mv-overlay` page: `visible: false` hides the card; a new `revision` opens it again
-     * even after the user closed it; `autoHideMs` (1000–60000) closes it unless the pointer rests on it.
-     * The host draws the close and settings buttons in the top-right corner. Requires pages.mvOverlay. */
-    overlay?: { visible?: boolean; revision?: string; autoHideMs?: number };
+    /** The default MV card has host buttons. A new revision reopens it, visible:false hides it
+     * and autoHideMs (1000–60000) closes it unless hovered. Use mode:transparent for a bare scene. */
+    overlay?: { mode?: 'card'; visible?: boolean; revision?: string; autoHideMs?: number } | TransparentMvOverlay;
     description?: string;
     fields?: WorkshopField[];
     advancedFieldsLabel?: string;
@@ -546,6 +654,8 @@ export interface SourceStream {
     close?(): Awaitable<void>;
 }
 export type SourceStreamTrack = Omit<StreamTrack, 'url' | 'bearer'> & {
+    /** Prefer this local catalog track's cover for the leased stream. */
+    localCoverTrackId?: string;
     stream: SourceStream; url?: never; bearer?: never;
 };
 export interface SourceCollection { id: string; title: string; kind: 'album' | 'playlist' | 'folder'; coverUrl?: string; itemCount?: number }
@@ -582,6 +692,24 @@ export interface SourceAlbumShelf {
     artist?: SourceDetailCredit;
 }
 
+export interface LocalMatchTrack {
+    id: string;
+    title: string;
+    artist: string;
+    album: string | null;
+    duration: number;
+    codec: string | null;
+    extension: string;
+    bitrate: number | null;
+    sampleRate: number | null;
+    osu: boolean;
+    alias: { title: string; artist: string } | null;
+}
+export interface LocalMatchCandidate {
+    source: SourceKey;
+    track: TrackReference;
+    lyricsProvider?: string;
+}
 export interface TrackReference {
     coverUrl?: string;
     providerTrackId: string;
@@ -598,6 +726,8 @@ export interface TrackReference {
 }
 
 export interface StreamTrack {
+    /** Use this indexed local chart's storyboard. Omit chartId only for single-audio sets. */
+    localChart?: { format: 'osu'; setId: string; chartId?: string };
     /** Follow the source sample rate when negotiating ASIO output. */
     followStreamRate?: boolean;
     /** Uses ordinary playback at boundaries involving spoken audio. */
@@ -662,12 +792,16 @@ interface TagCandidate {
 
 type TagProvider = (request: TagLookup) => Awaitable<{ candidates: TagCandidate[] }>;
 
+export type RegistryChange = { revision: number };
 interface TagRegistry {
+    onProvidersChanged(listener: (event: RegistryChange) => Awaitable<void>): () => void;
+    providers(): Promise<{ plugin: string; provider: string; title: string }[]>;
+    search(provider: { plugin: string; provider: string }, track: Partial<TagLookup['track']> & { title: string }): Promise<CheckedTagCandidate[]>;
     registerProvider(id: string, handler: TagProvider): () => void;
     registerProvider(id: string, descriptor: Descriptor, handler: TagProvider): () => void;
 }
 
-interface HostDescription {
+export interface HostDescription {
     workspaceComponents?: WorkspaceComponent[];
     workspaceShortcuts?: WorkspaceShortcut[];
     features: string[];
@@ -679,6 +813,52 @@ interface HostDescription {
     queueCapacity: number;
     /** network.request calls the host runs at once across all plugins. Absent on hosts that allow 4. */
     maxNetworkRequests?: number;
+    /** Maximum tracks per provider page. Older builds omit these limits. */
+    maxSourcePageSize?: number;
+    /** Last page available to an active sources.playCollection playback cursor. */
+    maxCollectionPlaybackPages?: number;
+}
+
+export type FileTag = EnrichmentTag | 'TrackTotal' | 'DiscTotal' | 'Composer' | 'Bpm' | 'Comment' | 'Lyricist'
+    | 'Publisher' | 'Isrc' | 'Copyright' | 'ReleaseDate' | 'TitleSort' | 'ArtistSort' | 'AlbumSort' | 'ManualGain' | 'Lyrics';
+export type FileTagValues = [FileTag, string[]][];
+export interface CheckedTagCandidate {
+    title: string;
+    detail: string;
+    tags: FileTagValues;
+    imageUrl: string | null;
+}
+export interface FileTags {
+    id: string;
+    revision: string;
+    bytes: number;
+    albumId: string | null;
+    loudnessRangeLu: number | null;
+    tags: FileTagValues;
+    custom: Record<string, string[]>;
+    writeStatus: 'pending' | 'failed' | null;
+}
+export interface FileTagPatch {
+    /** Omitted fields are unchanged. Use [] to remove a value. */
+    tags?: FileTagValues;
+    custom?: Record<string, string[]>;
+    cover?: { action: 'remove' | 'pick' } | { action: 'url'; url: string };
+}
+export interface MetadataClient extends TagRegistry {
+    reload(id: string, source?: CatalogSource): Promise<null>;
+    read(id: string): Promise<FileTags>;
+    pictures(id: string, revision: string, index?: number): Promise<{
+        pictures: { kind: number; description: string; mime: string; bytes: number }[];
+        preview: WorkshopArtwork | null;
+    }>;
+    preview(id: string, revision: string, patch: FileTagPatch): Promise<{
+        fields: { key: string; before: string[]; after: string[] }[]; cover: boolean;
+    }>;
+    /** Native page action with confirmation. Null on cancel, tags-changed on a stale revision. */
+    write(id: string, revision: string, patch: FileTagPatch): Promise<{
+        queued: boolean; batch: string; originalSyncError: string | null;
+    } | null>;
+    undo(batch: string): Promise<{ restored: number; queued: number; skipped: number; error: string | null } | null>;
 }
 
 interface CommandDescriptor extends Descriptor {
@@ -698,6 +878,31 @@ export interface CatalogQuery {
     options?: { [key: string]: Json };
 }
 export type CatalogPageOptions = Pick<CatalogQuery, 'source' | 'page' | 'search'>;
+export type SongQuery = Omit<CatalogQuery, 'category'> & { category?: 'Songs' | 'Liked' };
+export type CatalogSearch = Record<'tracks' | 'albums' | 'artists' | 'playlists', Pick<CatalogPage, 'entries' | 'hasNext'>>;
+export interface NavigationMatches {
+    folders: { value: string; label: string }[];
+    genres: { id: string; name: string }[];
+}
+export interface SongProfile {
+    composer: string | null;
+    conductor: string | null;
+    performer: string | null;
+    discTotal: number | null;
+    gainDb: number | null;
+    first: string | null;
+    last: string | null;
+    seconds: number;
+    listens: number;
+    completed: number;
+    completionSamples: number | null;
+    months: [month: string, listens: number][];
+}
+export interface PlaylistChange {
+    revision: number;
+    /** Null for the initial snapshot and changes that require a full refresh. */
+    scope: { source: CatalogSource; ids: string[]; contents: boolean } | null;
+}
 export interface CatalogEntry {
     id: string;
     title: string;
@@ -773,6 +978,44 @@ export interface PlaylistSummary {
     smart: boolean;
     sort: { key: string; descending: boolean } | null;
 }
+export interface PlaylistImport {
+    title: string;
+    added: number;
+    skipped: number;
+    unavailable: number;
+    playlists: number;
+    warning: string | null;
+}
+export interface TextTrack { title: string; artist: string }
+export interface TextMatch {
+    track: TextTrack;
+    candidates: { id: string; identity: string; artist: string; album: string }[];
+    more: boolean;
+}
+export type InspectionItemId = { Unresolved: number } | { Track: number };
+export interface InspectionCursor { unresolved: number | null; track: number }
+export interface PlaylistInspection {
+    items: {
+        id: InspectionItemId;
+        title: string;
+        artist: string;
+        kind: 'Unresolved' | 'Missing' | 'Duplicate' | 'Upgrade';
+        upgrade?: { current: number; replacement: number; replacement_title: string; current_format: string; replacement_format: string };
+    }[];
+    examined: number;
+    unchecked: number;
+    next: InspectionCursor | null;
+}
+export type PlaylistRepair =
+    | { action: 'replace'; item: InspectionItemId; track: string }
+    | { action: 'remove'; items: InspectionItemId[] }
+    | { action: 'upgrade'; item: number; current: number; replacement: number };
+/** Supply tag names for old and tag. Rename and delete affect every assignment of that tag. */
+export type AlbumTagEdit =
+    | { action: 'create'; name: string }
+    | { action: 'rename'; old: string; name: string }
+    | { action: 'assign'; tag: string; assigned: boolean }
+    | { action: 'delete'; tag: string };
 export interface PlaylistSummaryPage {
     items: PlaylistSummary[];
     page: number;
@@ -815,13 +1058,24 @@ export interface GenrePage extends WorkshopPageResult<GenreEntry> {
     summary: GenreEntry | null;
 }
 export type BrowseFacet = 'year' | 'decade' | 'genre' | 'composer' | 'conductor' | 'performer';
-export type CatalogCollection = { kind: 'album' | 'artist' | 'genre'; id: string } | { kind: 'liked' };
+export type CatalogCollection = { kind: 'album' | 'artist' | 'genre' | 'playlist'; id: string }
+    | { kind: 'folder'; path: string; recursive?: boolean } | { kind: 'liked' };
+export interface FolderSummary {
+    tracks: number;
+    duration: number;
+    bytes: number;
+    children: number;
+    osuImport?: boolean;
+}
 export interface FolderChildren {
-    folders: { path: string; trackCount: number; bytes: number | null }[];
+    folders: { path: string; trackCount: number; bytes: number | null; hasChildren?: boolean | null }[];
     next: string | null;
-    summary: { tracks: number; duration: number; bytes: number; children: number } | null;
+    summary: FolderSummary | null;
 }
 export interface AlbumDetails {
+    loudnessRangeLu?: number | null;
+    totalDiscs?: number | null;
+    uniformAudio?: { codec: string; sampleRate: number; bitDepth: number | null; bitrate: number | null; bitrateVaries: boolean } | null;
     trackCount: number;
     duration: number;
     likedCount: number;
@@ -886,8 +1140,101 @@ export interface WorkshopPageResult<T> {
     page: number;
     hasNext: boolean;
 }
+export interface WorkshopPolicy { networkDisabled: boolean; privacyMode: boolean }
+export interface WorkshopEnvironment extends WorkshopPolicy {
+    os: string; arch: string; independentCore: boolean; localReview: boolean;
+    dsp: boolean; proDsp: boolean; laboratory: boolean; rhythm: boolean; lyricsFolders: boolean; vocalSeparation: boolean;
+}
+export interface WatchProgress { running: boolean; added: number }
+export interface ReviewPage<T = {id: string; title: string; detail: string}> {
+    page: number; items: T[]; hasNext: boolean;
+}
+export type TrackStars = 1 | 2 | 3 | 4 | 5 | null;
+export interface TrackReview { id: string; alias: string; note: string; rating: TrackStars; inbox: boolean }
+export interface FolderSetting {
+    root: string; label: string; counts: { tracks: number; albums: number } | null;
+    watchEnabled: boolean | null; importComplete: boolean; polling: boolean;
+}
+export interface FolderHealthPage {
+    counts: { all: number; lyrics: number; metadata: number; bpm: number } | null;
+    tracks: { id: string; path: string; title: string; artist: string; album: string;
+        missingLyrics: boolean; missingMetadata: boolean; bpm: number | null }[];
+    cursor: string | null; hasNext: boolean;
+}
+export interface FolderScanResult {
+    discovered: number; indexed: number; added: number | null; unchanged: number; skipped: number;
+    playlistsSynced: number; playlistsPending: number; issues: number; clean: boolean;
+}
+export type LibraryIssueKind = 'cover' | 'tags' | 'duplicate' | 'identity';
+export type LibraryIssueState = 'pending' | 'ignored' | 'done';
+export interface LibraryIssue {
+    id: string; kind: LibraryIssueKind; title: string; detail: string; revision: string;
+    state: LibraryIssueState; releaseTrackId: string | null;
+}
+export interface ArtistCreditRules {
+    separators: Record<'slash' | 'semicolon' | 'tightComma' | 'spacedComma' | 'fullwidthComma' |
+        'enumerationComma' | 'times' | 'ampersand' | 'plus' | 'featWords', boolean> & { custom: string[] };
+    mergeStrategy: 'conservative' | 'standard'; keep: string[]; aliases: { from: string; to: string }[];
+}
+export interface HistoryDay { date: string; plays: number; tracks: number; pending: number; seconds: number }
+export interface HistoryBreakdown { label: string; plays: number; seconds: number }
+export type HistorySelection = { kind: 'topTracks' } | { kind: 'activity' | 'quality' | 'format'; value: string };
+export type HistoryMode = 'play' | 'append' | 'playNext';
+export type HistoryView = 'Records' | 'Review' | 'TrackRank' | 'ArtistRank' | 'AlbumRank' | 'Weekly';
+export interface AudioLevels { peakDb: number; rmsDb: number; phase: number | null }
+export interface WorkshopVocalSeparation {
+    /** When unauthorized or unsupported only capability flags are available. No model or track is inspected. */
+    authorized: boolean; supported: boolean; available: boolean; modelInstalled: boolean;
+    phase: 'Idle' | 'Downloading' | 'Decoding' | 'Separating' | 'Finalizing' | 'Active' | 'Cancelling' | 'Failed';
+    percent: number; enabled: boolean;
+}
+export type WorkshopSrcRate = 'compatibility48' | 'family2x' | 'family4x' | 'family8x';
+export type WorkshopGainMode = 'track' | 'album' | 'auto' | 'smart';
+export interface AudioProcessing {
+    replayGain: 'off' | WorkshopGainMode;
+    gainOptions: { preferredMode: WorkshopGainMode; targetTenthsLufs: number; preampTenthsDb: number;
+        unknownTenthsDb: number; preventClipping: boolean };
+    conversion: 'off' | 'echoSrc' | 'sdm' | 'echoSrcAndSdm'; srcEnabled: boolean;
+    srcRate: WorkshopSrcRate; quality: 'transparent' | 'balanced' | 'lowLatency'; fir: boolean;
+    dither: 'off' | 'tpdf' | 'highpass-tpdf' | 'ns-5' | 'ns-9' | 'ultra-shaped'; ditherDepth: '16' | '24';
+}
+export type AudioProcessingChange =
+    | { setting: 'replayGainEnabled' | 'preventClipping' | 'srcEnabled' | 'fir'; value: boolean }
+    | { setting: 'replayGainMode'; value: WorkshopGainMode }
+    | { setting: 'targetTenthsLufs' | 'preampTenthsDb' | 'unknownTenthsDb'; value: number }
+    | { [K in 'srcRate' | 'quality' | 'dither' | 'ditherDepth']: { setting: K; value: AudioProcessing[K] } }['srcRate' | 'quality' | 'dither' | 'ditherDepth'];
+export interface OutputHistory {
+    devices: { device: string; rates: number[]; conversions: number; lastNative: [boolean,number] | null;
+        shared: OutputObservations; exclusive: OutputObservations }[];
+    events: { kind: 'Switch' | 'Opened' | 'Conversion' | 'Failure' | 'Fallback' | 'Track' | 'Scene' | 'Incident';
+        at: number; atMs: number | null; title: string }[];
+}
+export interface OutputObservations { successful: number; native: number; failed: number }
+export interface WorkshopEqualizer {
+    equalizer: null | { enabled: boolean; preampDb: number; strengthPercent: number | null;
+        tiltDb: number; clippingRisk: boolean; bands: { frequencyHz: number; gainDb: number; q: number; enabled: boolean;
+        filterType: string; scope: string; dynamicMode: string; dynamicThresholdDb?: number; dynamicRatio?: number;
+        dynamicAttackMs?: number; dynamicReleaseMs?: number }[] };
+    presets: { id: string; name: string; user: boolean }[]; activePreset: string | null;
+}
+export type EqualizerEdit = { action: 'enabled'; enabled: boolean } | { action: 'preset'; id: string } |
+    { action: 'reset' } | { action: 'preamp'; db: number } | { action: 'gain'; index: number; gainDb: number } |
+    { action: 'frequency'; index: number; hz: number } | { action: 'q'; index: number; q: number } |
+    { action: 'band'; index: number; enabled: boolean };
+export interface WorkshopSoundControls {
+    headroomDb: number; limiter: boolean; ceilingDb: number | null; releaseMs: number; mono: boolean;
+    channels: { balance: number; swap: boolean } | null; masterBypass: boolean; bitPerfect: boolean;
+    comparing: boolean; matchLoudness: boolean; makeupDb: number; matchStatus: 'Unavailable' | 'Measured' | 'Limited';
+}
+export type SoundChange = { setting: 'headroomDb' | 'releaseMs' | 'balance'; value: number } |
+    { setting: 'ceilingDb'; value: number | null } | { setting: 'toggleMono' | 'resetChannels' } |
+    { setting: 'limiter' | 'swap' | 'masterBypass' | 'bitPerfect' | 'comparing' | 'matchLoudness'; value: boolean };
+export interface ListeningScenes { scenes: {id: string; name: string}[]; applied: string | null; bound: string | null }
+export interface DynamicsReading { operation: string; reduction: [number,number,number]; inputPeak: number | null; outputPeak: number | null }
+
 export type HistorySnapshot = [number, number];
 export interface HistoryQuery extends CatalogPageOptions {
+    allSources?: boolean;
     snapshot?: HistorySnapshot;
     category?: 'Tracks' | 'Playlists' | 'Albums' | 'Radio' | 'Podcasts';
     sort?: 'Recent' | 'Plays' | 'Duration' | 'Title' | 'Artist';
@@ -899,6 +1246,10 @@ export interface HistoryQuery extends CatalogPageOptions {
     to?: string;
 }
 export interface HistoryEntry {
+    source: CatalogSource | null;
+    completed: number;
+    time: string;
+    localEnd: string | null;
     id: string;
     trackId: string | null;
     title: string;
@@ -921,7 +1272,7 @@ export interface HistoryPage extends WorkshopPageResult<HistoryEntry> {
     total: number;
     snapshot: HistorySnapshot;
 }
-export type HistoryReviewQuery = Pick<HistoryQuery, 'source' | 'snapshot' | 'range' | 'from' | 'to' | 'search' | 'counted'>;
+export type HistoryReviewQuery = Pick<HistoryQuery, 'source' | 'allSources' | 'snapshot' | 'range' | 'from' | 'to' | 'search' | 'counted'>;
 export interface HistoryTotals {
     plays: number;
     tracks: number;
@@ -934,7 +1285,12 @@ export interface HistoryReview {
     snapshot: HistorySnapshot;
     totals: HistoryTotals;
     previous: HistoryTotals;
-    activity: { date: string; plays: number; seconds: number }[];
+    activity: HistoryDay[];
+    sessionDays: HistoryDay[];
+    generated: string; today: string;
+    formats: HistoryBreakdown[]; qualities: HistoryBreakdown[];
+    insights: { activeDays: number; sessions: number; averageSeconds: number; longestSeconds: number;
+        longestStreak: number; newTracks: number; returningTracks: number; replayedTracks: number; rediscoveredTracks: number };
     topTracks: HistoryEntry[];
     topArtists: HistoryEntry[];
     topAlbums: HistoryEntry[];
@@ -1002,7 +1358,7 @@ export interface SmartPreviewSummary {
     requestedLimit: number;
     hasMore: boolean;
 }
-export type PlaybackMode = 'Sequential' | 'Shuffle' | 'RepeatOne' | 'RepeatAll' | 'SmartRadio';
+export type PlaybackMode = 'Sequential' | 'Shuffle' | 'RepeatOne' | 'RepeatAll' | 'SmartRadio' | 'ShuffleRepeatOne' | 'ShuffleRepeatAll';
 export type RepeatMode = 'off' | 'one' | 'all';
 export interface PlaybackSnapshot {
     status: 'idle' | 'starting' | 'playing' | 'paused' | 'stopped' | 'ended';
@@ -1028,6 +1384,36 @@ export interface PlaybackClock {
     /** Unix timestamp in milliseconds, taken when positionSeconds was sampled. */
     sampledAtMs: number;
 }
+/** A full snapshot of a player that renders its own audio in the local desktop session. */
+export interface ExternalPlaybackSnapshot {
+    /** Stable within this plugin. Also used to identify local lyric overrides. */
+    trackId: string;
+    title: string;
+    artist?: string;
+    album?: string;
+    /** Public HTTPS URL, up to 4096 bytes. */
+    coverUrl?: string;
+    /** Alternative to coverUrl. PNG/JPEG data URL, up to 320 KiB and 2048 × 2048. */
+    coverData?: string;
+    /** Inline lyrics, e.g. timed LRC, up to 256 KiB. Send an empty string to clear. */
+    lyrics?: string;
+    status: 'playing' | 'paused' | 'buffering';
+    positionSeconds: number;
+    durationSeconds: number;
+    /** Whole percent (0–100). Omit to disable volume control. */
+    volume?: number;
+    canToggle?: boolean;
+    canSeek?: boolean;
+    canPrevious?: boolean;
+    canNext?: boolean;
+    /** Set on initial acquisition or a new explicit playback start, never on periodic updates. */
+    claim?: boolean;
+}
+export type ExternalPlaybackControl = { trackId: string; signal: AbortSignal } & (
+    | { action: 'pause' | 'resume' | 'next' | 'previous' | 'yield' }
+    | { action: 'seek'; positionSeconds: number }
+    | { action: 'volume'; volume: number }
+);
 export interface PlaybackTransport {
     trackSequence: number | null;
     /** Seek generation, shared with PlaybackClock. */
@@ -1043,6 +1429,8 @@ export interface PlaybackTransport {
     mode: PlaybackMode;
     volume: number;
     fixedVolume: boolean;
+    reverse?: boolean | null;
+    canSleepAfterTrack?: boolean;
     queueId: number;
     /** One-based queue position, or zero. */
     queuePosition: number;
@@ -1061,6 +1449,7 @@ export interface MusicMetadata {
 
 export interface CanvasProfile {
     durationSeconds: number;
+    /** Analysis PCM sample rate, which can differ from the original file's rate. */
     sampleRate: number;
     peak: number[];
     rms: number[];
@@ -1079,6 +1468,147 @@ export interface CanvasSpectrogram {
 export type CanvasStatus = { state: 'pending'; progress: number }
     | { state: 'failed'; error: string }
     | { state: 'ready'; data: { profile: CanvasProfile; spectrogram: CanvasSpectrogram | null } };
+
+export type AudioExportFormat = 'wav' | 'flac' | 'alac' | 'aiff' | 'wv' | 'mp3' | 'm4a' | 'ogg' | 'opus';
+export interface AudioExportClip {
+    /** Local catalog track. Times are in source seconds, relative to this track, including CUE tracks. */
+    id: string;
+    /** Optional display stem, never a file path. */
+    name?: string;
+    start?: number;
+    end?: number;
+    /** -24 to +12 dB. */
+    gainDb?: number;
+    /** 0.5–2.0. Tempo preserves pitch, nightcore changes it. */
+    speed?: number;
+    speedMode?: 'tempo' | 'nightcore';
+    /** Fade at both ends in output time, 0–500 ms. */
+    fadeMs?: number;
+}
+export interface AudioExportSettings {
+    format: AudioExportFormat;
+    sampleRate?: number;
+    channels?: 1 | 2;
+    bitDepth?: 16 | 24;
+    bitrateKbps?: number;
+    /** FLAC only, 0–8. */
+    compressionLevel?: number;
+    /** Defaults to false. */
+    preserveMetadata?: boolean;
+    /** Render through a saved listening scene when authorized. */
+    sceneId?: string;
+}
+export interface AudioWorkbenchFormats {
+    localLibrary: boolean;
+    listeningScenes: boolean;
+    maxClips: number;
+    formats: {
+        format: AudioExportFormat;
+        extension: string;
+        lossy: boolean;
+        /** Bitrate lists in kbps are empty for lossless formats. */
+        rates: { sampleRate: number; mono: number[]; stereo: number[] }[];
+    }[];
+}
+export type AudioJobKind = 'analysis' | 'export' | 'cue' | 'split' | 'inspection';
+export interface AudioJob<K extends AudioJobKind = AudioJobKind> {
+    id: string;
+    kind: K;
+    state: 'running' | 'cancelling' | 'completed' | 'cancelled' | 'failed';
+    stage: 'starting' | 'resolving' | 'waveform' | 'spectrogram' | 'bands' | 'loudness' | 'tempo'
+        | 'inventory' | 'verify' | 'reading' | 'splitting' | 'rendering' | 'encoding' | 'finishing';
+    /** Completed passes, published files or inspected entries, depending on kind. */
+    completed: number;
+    total: number | null;
+    failed: number;
+    issues: number;
+    /** Fraction of the current item or pass, when known. */
+    fraction: number | null;
+    error: string | null;
+    /** Cancelled jobs may have partial results. */
+    hasResult: boolean;
+}
+export interface TrackAnalysisOptions {
+    /** 1–4096, defaults to 1024. Other passes are opt-in. */
+    buckets?: number;
+    spectrogram?: boolean;
+    bands?: boolean;
+    tempo?: boolean;
+    loudness?: boolean;
+}
+export interface TrackAnalysisResult {
+    kind: 'analysis';
+    id: string;
+    profile: CanvasProfile;
+    spectrogram: CanvasSpectrogram | null;
+    /** 256 normalized low/mid/high triples, each value from 0 to 255. */
+    bands: [number, number, number][] | null;
+    tempo: {bpm: number; confidence: number; beatOffsetMs: number} | null;
+    loudness: {
+        bucketSeconds: number;
+        /** Relative energy per bucket, from zero to one. */
+        levels: number[];
+        /** Up to five prominent moments, in seconds from the track start. */
+        highlights: number[];
+        /** Momentary LUFS and sample peak in dBFS. A missing peak is null. */
+        heat: [number, number | null][];
+    } | null;
+    unavailable: ('bands' | 'tempo' | 'loudness')[];
+}
+export type AudioInspectionScope =
+    | {kind: 'library'}
+    | {kind: 'folder'; root: string}
+    | {kind: 'tracks'; ids: string[]};
+export interface AudioInspectionPage {
+    kind: 'inspection';
+    page: number;
+    issuesOnly: boolean;
+    hasNext: boolean;
+    total: number;
+    checked: number;
+    audioOk: number;
+    cuesOk: number;
+    issues: number;
+    listedIssues: number;
+    cancelled: boolean;
+    items: {
+        file: string | null;
+        name: string | null;
+        issue: null | 'missing' | 'unreadable' | 'decode' | 'checksum' | 'cueSource' | 'cueInvalid' | 'changed' | 'timeout' | 'directory';
+        md5: string | null;
+        crc32: string | null;
+        pcm: string | null;
+    }[];
+}
+export type AudioJobResult =
+    | TrackAnalysisResult
+    | AudioInspectionPage
+    | {kind: 'cue'; supportsFlac: boolean; tracks: {number: number; title: string; duration: number}[]}
+    | {kind: 'split'; folder: string; completed: number; failed: number; issues: {number: number; error: string}[]}
+    | {kind: 'export'; folder: string | null; completed: number; failed: number;
+        items: {index: number; id: string; file: string | null; error: string | null}[]};
+
+/** Native desktop only. One active job and four retained jobs per running plugin. */
+export interface AudioWorkbench {
+    formats(): Promise<AudioWorkbenchFormats>;
+    /** Requires audio:canvas. Does not change playback or write to the track. */
+    analyze(id: string, options?: TrackAnalysisOptions): Promise<AudioJob<'analysis'>>;
+    /** The following five methods require a user-initiated desktop page action. */
+    exportTracks(clips: AudioExportClip[], options: AudioExportSettings): Promise<AudioJob<'export'> | null>;
+    openCue(): Promise<AudioJob<'cue'> | null>;
+    splitCue(cueJobId: string, format: 'flac' | 'wav'): Promise<AudioJob<'split'> | null>;
+    inspect(scope: AudioInspectionScope): Promise<AudioJob<'inspection'> | null>;
+    exportReport(inspectionJobId: string): Promise<boolean>;
+    list(): Promise<AudioJob[]>;
+    get(id: string): Promise<AudioJob>;
+    /** Resolves with the terminal state, including failure. Aborting only detaches the waiter. */
+    wait(id: string, signal?: AbortSignal): Promise<AudioJob>;
+    /** Report pages start at 1 and contain at most 100 items. */
+    read(id: string, options?: {page?: number; issuesOnly?: boolean}): Promise<AudioJobResult>;
+    cancel(id: string): Promise<AudioJob>;
+    release(id: string): Promise<null>;
+    onChanged(listener: (jobs: AudioJob[]) => Awaitable<void>): () => void;
+}
 
 export interface AudioVisualizationOptions {
     intervalMs?: number;
@@ -1154,6 +1684,46 @@ export interface QueueChange {
     queueId: number;
     position: number;
     total: number;
+    canUndo: boolean;
+    remainingCapacity: number | null;
+    hasMore: boolean;
+    playingInsert: boolean;
+}
+export interface RecommendationIdentity {
+    sessionId: string;
+    revision: number;
+    currentQueueId: string | null;
+}
+export interface RecommendationTrack {
+    id: string | null;
+    title: string;
+    artist: string;
+    album: string;
+    unavailable: boolean;
+}
+export interface RecommendationContext extends RecommendationIdentity {
+    currentTrack: RecommendationTrack | null;
+    repeatMode: RepeatMode;
+    shuffleEnabled: boolean;
+    upcoming: { queueId: string; queuedNext: boolean; track: RecommendationTrack }[];
+}
+export interface RecommendationCommit {
+    committed: boolean;
+    reason?: 'stale' | 'repeat-one' | 'next-up-exists';
+    items: { queueId: string; track: RecommendationTrack }[];
+}
+export type StopPlan = 'Current' | 'Album' | 'Playlist' | 'Inserts' | { Tracks: 3 | 5 };
+export interface StopState {
+    queueId: number;
+    sequence: number | null;
+    /** Tracks counts down as playback advances. */
+    plan: Exclude<StopPlan, object> | { Tracks: number } | null;
+    occurrenceId: string | null;
+    plannedIndex: number | null;
+    remainingTracks: number | null;
+    canStopAfterTrack: boolean;
+    canStopAfterAlbum: boolean;
+    canStopAfterInserts: boolean;
 }
 export interface AudioAnalysisFrame {
     /** Matches CurrentTrack.sequence. */
@@ -1173,6 +1743,7 @@ export interface AudioOutputDevice {
     dedicatedMode: AudioOutputMode | null;
 }
 export interface ConfiguredAudioOutput {
+    defaultDeviceFallback?: boolean;
     computeBackends: Record<'pcm' | 'sdm', 'cpu' | 'cuda'>;
     mode: AudioOutputMode;
     automatic: boolean;
@@ -1247,7 +1818,8 @@ export type QueueReference =
 export type QueueItem = QueueReference
     | ({ kind: 'stream'; id: string } & StreamTrack);
 export type QueueEdit =
-    | { action: 'clear' | 'undo' }
+    | { action: 'clear' | 'clearUpcoming' | 'undo' | 'undoClear' }
+    | { action: 'cancelInsert' | 'undoRemoval'; input: { index: number } }
     | { action: 'remove' | 'moveAfterCurrent'; input: number[] }
     | { action: 'move'; input: { from: number; to: number } }
     | { action: 'reorder'; input: number[] }
@@ -1274,7 +1846,13 @@ export interface QueuePage {
     offset: number;
     total: number;
     hasNext: boolean;
-    items: { title: string; artist: string; occurrenceId?: string | null; reference?: QueueReference | null; catalog: { source: CatalogSource; id: string } | null }[];
+    items: {
+        title: string; artist: string; occurrenceId?: string | null; removeAfterPlay?: boolean;
+        reference?: QueueReference | null; catalog: { source: CatalogSource; id: string } | null;
+        index?: number; inserted?: boolean; banned?: boolean;
+        /** Older standalone cores can omit per-row history and link information. */
+        played?: boolean | null; linked?: boolean | null;
+    }[];
 }
 export interface QueueWindow extends QueuePage {
     trackSequence: number | null;
@@ -1316,6 +1894,7 @@ export interface SleepTimerStart {
 }
 
 export interface SleepTimerStatus {
+    afterTrack?: boolean;
     isActive: boolean;
     remainingMs: number;
     durationMinutes: number;
@@ -1364,17 +1943,159 @@ export interface PlaybackSpeed {
     mode: PlaybackSpeedMode;
 }
 
+export interface BroadcastInfo {
+    kind: 'radio' | 'podcast';
+    sequence: number;
+    id: string;
+    title: string;
+    artist: string;
+    showId: string;
+    show: string;
+    /** Seconds. Live radio has no fixed duration. */
+    duration: number;
+    nowPlaying: string | null;
+}
+export interface PodcastDirectory { plugin: string; provider: string; title: string }
+export interface PodcastHit { title: string; author: string; feedUrl: string }
+export interface PodcastFeed {
+    id: string; title: string; author: string; updatedAt: string; hasCover: boolean;
+}
+export type PodcastDetails = PodcastFeed & { description: string };
+export type EpisodeFilter = 'all' | 'unplayed' | 'played' | 'inProgress';
+export interface PodcastEpisode {
+    id: string; feedId: string; title: string; publishedAt: string | null;
+    /** All times are seconds. A completed episode resumes at zero. */
+    duration: number | null; position: number; resumePosition: number; played: boolean;
+}
+export type EpisodeDetails = PodcastEpisode & { description: string };
+export interface EpisodePage {
+    page: number; pageSize: number; total: number; hasMore: boolean; items: PodcastEpisode[];
+}
+export interface RadioStation {
+    id: string; name: string; favorite: boolean; lastPlayedAt: string | null;
+    country: string; language: string; codec: string; bitrate: number; tags: string;
+    streamCount: number; hasCover: boolean;
+}
+export interface StationDetails extends RadioStation {
+    description: string;
+    streams: { index: number; name: string }[];
+    /** Zero-based alternative, or null for the primary stream. */
+    defaultStream: number | null;
+}
+export type StationEdit = { action: 'rename'; name: string } | { action: 'favorite'; favorite: boolean }
+    | { action: 'defaultStream'; index: number | null };
+export interface StationSearch {
+    name?: string; country?: string; language?: string; tag?: string;
+    page?: number; order?: 'played' | 'loved' | 'rising' | 'live';
+}
+export interface StationPage {
+    items: (StationDetails & { url: string })[]; page: number; hasMore: boolean; topic: string | null;
+}
+export interface RadioHistoryEntry {
+    stationId: string; stationName: string; title: string | null;
+    /** Unix timestamp in seconds. */
+    playedAt: number;
+}
+export interface PlaybackBehavior {
+    trimDigitalSilence: boolean; ignoreFailedCue: boolean; doubleClick: boolean;
+    autoPlayOnStartup: boolean; preventSleep: boolean; fadeEnabled: boolean;
+    /** Integer from 1 to 5000. */
+    fadeMs: number;
+    resumeRewind: boolean; rememberLongAudio: boolean; separateShuffleArtists: boolean; pauseOnOutputChange: boolean;
+}
+export interface RhythmSettings {
+    /** Effective Laboratory settings. Changes require ECHO Pro. */
+    readonly available: boolean;
+    crossSource: boolean; jump: boolean; kiai: boolean; hits: boolean;
+    /** Hit sound level, 1–100. */
+    volume: number;
+    synthesized: boolean;
+}
+export type PlaybackLimit = 'BitPerfect' | 'FixedVolume' | 'Dsd' | 'Hdmi' | 'HqPlayer' | 'Dlna'
+    | 'Skips' | 'SegmentLoop' | 'Vocals' | 'SpatialAudio' | 'PlaybackRate' | 'OutputMode' | 'Audition'
+    | 'QueueStop' | 'RepeatTrack' | 'LinkedTracks';
+export interface VolumePreferences {
+    minimum: number; maximum: number; comfortMaximum: number;
+    /** 1–10. Other numeric preferences use whole percentages. */
+    keyboardStep: number;
+    duckOtherAudio: boolean; duckRetainedPercent: number;
+}
+export interface PlaybackVolume extends VolumePreferences {
+    gain: number; db: number | null; percent: number; fixed: boolean; duckingLimit: PlaybackLimit | null;
+}
+export interface PlaybackHighlights { sequence: number | null; finding: boolean; seconds: number[] }
+export interface PlaybackTransition {
+    sequence: number | null; enabled: boolean; gapless: boolean; version: PlaybackPreferences['automixVersion'];
+    status: PlaybackPreferences['automixStatus']; detail: string | null; limit: PlaybackLimit | null;
+    schedule: { startMs: number; overlapMs: number; strategy: string; nextTitle: string } | null;
+}
+export interface RadioInterval { enabled: boolean; window: number }
+export interface RadioRules {
+    mode: 'Similar' | 'DeepCuts' | 'RecentlyAdded' | 'Night' | 'HeadphoneTest'; strict: boolean;
+    /** Repeat windows count 1–100 tracks. */
+    track: RadioInterval; artist: RadioInterval; album: RadioInterval;
+}
+export interface RadioCandidate { occurrence: string; instance: string }
+export interface SmartRadioState {
+    rules: RadioRules; filling: boolean; candidate: RadioCandidate | null; index: number | null;
+}
+export interface QueueStats {
+    queueId: number; position: number; total: number; hasMore: boolean; shuffled: boolean;
+    played: number; ahead: number | null; inserted: number; banned: number;
+    /** Known durations in seconds, with separate counts for entries without a duration. */
+    duration: number; unknownDuration: number; waitingDuration: number; waitingUnknownDuration: number;
+}
+export interface QueueEditReceipt {
+    queueId: number; change: 'Removed' | 'Moved' | 'Cleared' | 'Marked' | 'Unmarked' | 'Replaced';
+    count: number; partial: boolean; titles: string[]; rows: number[]; rowsTruncated: boolean; removedIndex: number | null;
+}
+export interface UpcomingQueue {
+    queueId: number; trackSequence: number | null;
+    items: (QueuePage['items'][number] & { index: number })[];
+}
+
+export interface PlaybackPreferences {
+    shuffleRule: 'Complete' | 'AllowRepeats' | 'AvoidRecent' | 'AvoidRecent100';
+    /** Number of recently played tracks to avoid, from 0 to 100. */
+    avoidRecent: number;
+    avoidInstrumental: boolean;
+    automaticTrackLinks: boolean;
+    queueRefill: boolean;
+    playlistAdvance: boolean;
+    albumAdvance: boolean;
+    gapless: boolean;
+    automix: boolean;
+    automixVersion: 'classic' | 'alpha';
+    readonly automixStatus: 'Waiting' | 'Analyzing' | 'Ready' | 'Transitioning' | 'Fallback';
+    rememberTrackRate: boolean;
+    rememberDeviceVolume: boolean;
+}
+
+export interface PlaylistRule {
+    mode: PlaybackMode | null;
+    transition: 'Normal' | 'Gapless' | 'AutoMix' | null;
+    avoidRecent: number | null;
+    avoidInstrumental: boolean | null;
+    advance: boolean | null;
+}
+
+/** Saved recording offsets are in milliseconds. Loop points and saveIntro use seconds. */
+export interface SkipSpan { start_ms: number; end_ms: number }
 export interface SegmentLoopStatus {
     trackInstance: string | null;
     available: boolean;
     start: number | null;
     end: number | null;
     enabled: boolean;
+    skips: SkipSpan[];
+    bypassSkips: boolean;
 }
 
 export type SegmentLoopEdit = { action: 'mark'; point: 'Start' | 'End' }
     | { action: 'move'; point: 'Start' | 'End'; seconds: number }
-    | { action: 'toggle' | 'jumpToStart' | 'clear' };
+    | { action: 'toggle' | 'jumpToStart' | 'clear' | 'saveSkip' | 'toggleSkips' }
+    | { action: 'saveIntro'; seconds: number }
+    | { action: 'removeSkip'; span: SkipSpan };
 
 export interface DspGraph {
     /** Supply this revision when applying edits to reject stale graph changes. */
@@ -1761,7 +2482,13 @@ export interface SurfaceActionResult {
 export type WorkshopEventName = 'playback.changed'|'playback.trackChanged'|'queue.changed'|'library.changed'
     |'audio.analysis'|'library.likedChanged'|'sleepTimer.tick'|'queue.saved.changed'|'artwork.artistChanged'
     |'audio.signalPathChanged'|'lyrics.changed'|'playback.clock'|'artwork.paletteChanged'
-    |'playback.transportChanged'|'artwork.currentChanged';
+    |'playback.transportChanged'|'artwork.currentChanged'|'library.playlistsChanged'
+    |'playback.speedChanged'|'playback.segmentLoopChanged'|'playback.stopPlanChanged'|'playback.preferencesChanged'
+    |'media.broadcastChanged'|'radio.changed'|'podcasts.changed'|'podcasts.directoriesChanged'
+    |'playback.behaviorChanged'|'playback.rhythmChanged'|'playback.volumeChanged'|'playback.highlightsChanged'|'playback.transitionChanged'|'playback.smartRadioChanged'
+    |'host.policyChanged'|'history.changed'|'library.watchChanged'|'audio.levels'|'audio.output.processingChanged'|'audio.dsp.changed'
+    |'audio.workbench.changed'
+    |'lyrics.providersChanged'|'metadata.providersChanged'|'covers.providersChanged'|'sources.changed'|'commands.changed';
 export interface WorkshopJobOptions {
     needs?:string[]; runOnStart?:boolean; intervalMs?:number; timeoutMs?:number; retries?:number;
 }
@@ -1801,6 +2528,11 @@ type WorkshopChild = WorkshopNode | WorkshopNode[] | null | undefined | false;
 type WorkshopNodeOptions<T extends WorkshopNode['type'], K extends string = never> =
     Partial<Omit<Extract<WorkshopNode,{type:T}>,'type'|K>>;
 export interface WorkshopUI {
+    copyText(text: string): Promise<null>;
+    notify(message: string): Promise<null>;
+    confirm(message: string): Promise<boolean>;
+    /** A user-triggered page action may open an HTTP(S) link in the system browser. */
+    openSourceLink(url: string): Promise<null>;
     text(value:string|number,role?:WorkshopTextNode['role'],options?:WorkshopNodeOptions<'text','text'|'role'>):WorkshopTextNode;
     button(label:string,method:string,input?:Json,options?:WorkshopNodeOptions<'button','action'>):WorkshopNode;
     field(id:string,options?:WorkshopNodeOptions<'field','id'>):WorkshopNode;
@@ -1833,7 +2565,14 @@ export type WorkspaceToolOptions = {title:string;routes?:WorkspaceRoute[]} & (
     | {mode:'header'|'footer';page:string;height?:number}
     | {mode:'shortcut';page:string;target:WorkspaceShortcut;routes?:never}
     | {mode:'replace';page:string;target:WorkspaceTarget;routes?:never});
+export type WorkshopDestination =
+    | 'home' | 'queue' | 'settings' | 'folders' | 'genres' | 'bands' | 'listen' | 'online' | 'dsp' | 'mv' | 'workshop' | 'history'
+    | { kind: 'library'; category: CatalogCategory; search?: string }
+    | { kind: 'history'; search?: string }
+    | { kind: 'track' | 'albumForTrack'; id: string; source?: CatalogSource }
+    | { kind: 'artist'; name: string; source?: CatalogSource };
 export interface WorkshopWorkspace {
+    navigate(destination: WorkshopDestination): Promise<null>;
     components(): readonly WorkspaceComponent[];
     shortcuts(): readonly WorkspaceShortcut[];
     register(id:string,options:{title:string;mode:'handler';target:WorkspaceShortcut},
@@ -1903,7 +2642,39 @@ export interface WorkshopContext {
     readonly pluginId: string;
     readonly contentRoot: string;
     readonly dataRoot: string;
+    describe(): Promise<HostDescription>;
+    environment(): Promise<WorkshopEnvironment>;
+    onPolicyChanged(listener: (policy: WorkshopPolicy) => Awaitable<void>): () => void;
+    /** Native page actions only. Selection returns null on cancel. */
+    readonly files: {
+        pickPath(kind: 'file' | 'directory'): Promise<string | null>;
+        importAudio(): Promise<CatalogEntry | null>;
+        importFolder(): Promise<FolderScanResult | null>;
+        exportHistory(query?: HistoryQuery, view?: HistoryView, week?: number): Promise<{saved: boolean}>;
+        exportFolderLyrics(root: string, options?: {translation?: boolean; romanization?: boolean}):
+            Promise<{written: number; skipped: number; failed: number} | null>;
+        exportPortablePlaylist(id: string, options?: {source?: CatalogSource;
+            format?: 'Original' | 'Mp3' | 'Flac' | 'Wav' | 'Ogg';
+            naming?: 'ArtistTitle' | 'TrackTitle' | 'AlbumTrackTitle'; cover?: boolean}):
+            Promise<{exported: number; skipped: number; failed: number} | null>;
+        importPlaylist(): Promise<PlaylistImport | null>;
+        exportPlaylist(id: string, suggestedName: string, source?: CatalogSource): Promise<{ saved: boolean; count: number }>;
+        exportLikedTracks(suggestedName: string, source?: CatalogSource): Promise<{ saved: boolean; count: number }>;
+        importStations(): Promise<{ total: number } | null>;
+        exportStations(suggestedName?: string): Promise<{ saved: boolean }>;
+        addPlaylistAudio(id: string): Promise<PlaylistImport | null>;
+        setPlaylistCover(id: string): Promise<{ saved: true } | null>;
+        clearPlaylistCover(id: string): Promise<{ saved: true } | null>;
+        importJson(): Promise<Record<string, Json> | null>;
+        exportJson(suggestedName: string, data: Record<string, Json>): Promise<{ saved: boolean }>;
+        importText(): Promise<{ name: string; text: string } | null>;
+        exportText(suggestedName: string, text: string): Promise<{ saved: boolean }>;
+        /** temporary is the .export-<UUID> basename of a UTF-8 CSV in dataRoot. */
+        exportCsv(suggestedName: string, temporary: string): Promise<{ saved: boolean }>;
+    };
     hostInvoke(method: 'host.describe'): Promise<HostDescription>;
+    /** Native plugin page actions only. One user-selected local path, or null on cancel. */
+    hostInvoke(method: 'files.pickPath', input: { kind: 'file' | 'directory' }): Promise<string | null>;
     /** Local Workshop page actions only. Index a user-picked song in place. Null on cancel. */
     hostInvoke(method: 'files.importAudio'): Promise<CatalogEntry | null>;
     /** Page actions only. The user chooses a JSON destination. */
@@ -1931,11 +2702,28 @@ export interface WorkshopContext {
         request(url: string, options?: WorkshopNetworkOptions): Promise<WorkshopNetworkResponse>;
     };
     readonly podcasts: {
+        directories(): Promise<PodcastDirectory[]>;
+        search(directory: Pick<PodcastDirectory, 'plugin' | 'provider'>, query: string): Promise<PodcastHit[]>;
+        list(): Promise<PodcastFeed[]>;
+        get(id: string): Promise<PodcastDetails>;
+        subscribe(url: string): Promise<PodcastDetails>;
+        refresh(id: string): Promise<PodcastDetails>;
+        /** Native page action only. Cancellation returns false. */
+        unsubscribe(id: string): Promise<boolean>;
+        episodes(feedId: string, options?: { page?: number; filter?: EpisodeFilter; search?: string }): Promise<EpisodePage>;
+        latest(options?: { filter?: EpisodeFilter; limit?: number }): Promise<PodcastEpisode[]>;
+        episode(id: string): Promise<EpisodeDetails | null>;
+        next(feedId: string): Promise<EpisodeDetails | null>;
+        markPlayed(id: string, played?: boolean): Promise<null>;
+        play(feedId: string, options?: { episodeId?: string; restart?: boolean }): Promise<null>;
+        onChanged(listener: (event: RegistryChange) => Awaitable<void>): () => void;
+        onDirectoriesChanged(listener: (event: RegistryChange) => Awaitable<void>): () => void;
         registerDirectory(id: string, descriptor: Descriptor, search: (request: {
             query: string; limit: number; signal: AbortSignal;
         }) => Awaitable<{ title: string; author?: string; feedUrl: string }[]>): void;
     };
     readonly lyrics: {
+        onProvidersChanged(listener: (event: RegistryChange) => Awaitable<void>): () => void;
         providers(): Promise<{ plugin: string; provider: string; title: string }[]>;
         /** Requires lyrics:match. The default lookup selects another enabled provider. */
         search(track: LyricsSearchTrack, source?: { plugin: string; provider: string }): Promise<ProviderLyricsMatch[]>;
@@ -1983,11 +2771,29 @@ export interface WorkshopContext {
         getStatus(): Promise<SleepTimerStatus>;
         /** Duration is a whole number of minutes from 1 to 720. */
         start(input: SleepTimerStart): Promise<SleepTimerStatus>;
+        afterTrack(sequence: number, action?: SleepTimerAction, fadeOut?: boolean): Promise<SleepTimerStatus>;
         cancel(): Promise<SleepTimerStatus>;
         onTick(listener: (event: { remainingMs: number }) => Awaitable<void>): () => void;
     };
-    readonly media: { current(): Promise<CurrentMedia | null> };
+    readonly media: {
+        current(): Promise<CurrentMedia | null>;
+        getBroadcast(): Promise<BroadcastInfo | null>;
+        onBroadcastChanged(listener: (info: BroadcastInfo | null) => Awaitable<void>): () => void;
+    };
+    readonly radio: {
+        list(options?: { search?: string; favoritesOnly?: boolean }): Promise<RadioStation[]>;
+        get(id: string): Promise<StationDetails>;
+        add(url: string, options?: { name?: string; favorite?: boolean }): Promise<StationDetails>;
+        edit(id: string, edit: StationEdit): Promise<StationDetails>;
+        /** Native page action only. Cancellation returns false. */
+        remove(id: string): Promise<boolean>;
+        play(id: string, streamIndex?: number): Promise<null>;
+        search(options?: StationSearch): Promise<StationPage>;
+        history(options?: { stationId?: string; limit?: number }): Promise<RadioHistoryEntry[]>;
+        onChanged(listener: (event: RegistryChange) => Awaitable<void>): () => void;
+    };
     readonly home: {
+        resume(id: string, seconds: number): Promise<null>;
         overview(source?: CatalogSource): Promise<HomeOverview>;
         activity(source?: CatalogSource): Promise<HomeActivity>;
         sections(options?: { source?: CatalogSource; year?: number; refresh?: boolean }): Promise<HomeSections>;
@@ -1998,6 +2804,52 @@ export interface WorkshopContext {
         excludeTrack(id: string, source?: CatalogSource): Promise<null>;
     };
     readonly library: {
+        /** A single local batch in input order. Missing tracks are omitted. */
+        trackReviews(ids: string[]): Promise<TrackReview[]>;
+        setTrackRatings(ids: string[], rating: TrackStars): Promise<null>;
+        setTrackRating(id: string, rating: TrackStars): Promise<null>;
+        setTrackNote(id: string, fields: {alias: string; note: string}): Promise<null>;
+        inbox(page?: number): Promise<ReviewPage<{id: string; title: string; artist: string; album: string; duration: number}>>;
+        archiveInbox(ids: string[]): Promise<null>;
+        notes(page?: number): Promise<ReviewPage>;
+        /** File changes, newest first. The detail can contain local paths. */
+        changes(page?: number): Promise<ReviewPage>;
+        versionGroups(page?: number): Promise<ReviewPage>;
+        playlistDuplicates(id: string, page?: number): Promise<ReviewPage>;
+        playlistRevisions(id: string, page?: number): Promise<ReviewPage>;
+        comparePlaylists(left: string, right: string, page?: number): Promise<ReviewPage<{
+            id: string; title: string; detail: string; side: 'left' | 'right' | 'both'; itemIds: string[];
+        }>>;
+        pinPlaylist(id: string, pinned: boolean): Promise<null>;
+        reorderPlaylistItems(id: string, items: string[], destination: string, before?: boolean, source?: CatalogSource): Promise<null>;
+        shufflePlaylist(id: string, source?: CatalogSource): Promise<null>;
+        collectionResume(kind: 'Album' | 'Playlist', id: string): Promise<{trackId: string; itemId: string | null}>;
+        folderSettings(source?: CatalogSource): Promise<FolderSetting[]>;
+        folderHealth(options?: {root?: string; filter?: 'All' | 'Lyrics' | 'Metadata' | 'Bpm';
+            cursor?: string | null; backwards?: boolean; counts?: boolean}): Promise<FolderHealthPage>;
+        lastScan(root: string): Promise<{completedAt: string; elapsedMs: number; failed: boolean; summary: FolderScanResult} | null>;
+        getFolderWatch(root: string, source?: CatalogSource): Promise<boolean | null>;
+        onWatchChanged(listener: (event: {local: WatchProgress; legacy: WatchProgress}) => Awaitable<void>): () => void;
+        getScanLoudness(): Promise<boolean>;
+        backupStatus(): Promise<{automatic: boolean; restorePending: boolean; snapshots: {createdAtMs: number; imported: boolean}[]}>;
+        playlistBackups(): Promise<{automatic: boolean; hasWarning: boolean;
+            versions: {title: string; time: string; count: number | null; reason: string}[]}>;
+        albumGrouping(): Promise<'Standard' | 'SameTitleAndCover'>;
+        artistCreditRules(source?: CatalogSource): Promise<ArtistCreditRules>;
+        issues(options?: {kind?: LibraryIssueKind; state?: LibraryIssueState; after?: Pick<LibraryIssue,'kind'|'id'>}):
+            Promise<{items: LibraryIssue[]; initialized: boolean; hasNext: boolean; counts: Record<LibraryIssueState,number>}>;
+        reviewIssue(issue: Pick<LibraryIssue,'kind'|'id'|'state'|'revision'>, state: LibraryIssueState): Promise<null>;
+        /** Desktop page actions. False or null means the user cancelled. */
+        deduplicatePlaylist(id: string, itemIds: string[]): Promise<boolean>;
+        restorePlaylistRevision(id: string, revision: string, latest: string): Promise<boolean>;
+        backup(): Promise<boolean>;
+        setAutomaticBackup(enabled: boolean): Promise<boolean>;
+        setPlaylistBackup(enabled: boolean): Promise<boolean>;
+        setFolderWatch(root: string, enabled: boolean): Promise<boolean>;
+        rescanFolder(root: string): Promise<FolderScanResult | null>;
+        /** Refresh issues incrementally by default. The initial check scans the entire local library. */
+        checkIssues(full?: boolean): Promise<{examined: number} | null>;
+        setScanLoudness(enabled: boolean): Promise<boolean>;
         listeningMix(recipe: 'Balanced' | 'Favorites' | 'Discovery', exclude?: string): Promise<CatalogEntry[]>;
         searchLyricLines(query: string, after?: number): Promise<{
             hits: { entry: CatalogEntry; line: string; timeMs: number | null; trackOffsetMs: number }[]; next: number | null;
@@ -2013,7 +2865,23 @@ export interface WorkshopContext {
         };
         onChanged(listener: (event: LibraryChange) => Awaitable<void>): () => void;
         onFavoritesChanged(listener: (event: LibraryChange) => Awaitable<void>): () => void;
+        onPlaylistsChanged(listener: (event: PlaylistChange) => Awaitable<void>): () => void;
         query(options?: CatalogQuery): Promise<CatalogPage>;
+        tracks(options?: Omit<CatalogQuery, 'category'>): Promise<CatalogPage>;
+        /** One group per category. limit defaults to six, maximum sixteen per category. */
+        search(query: string, options?: { source?: CatalogSource; limit?: number }): Promise<CatalogSearch>;
+        searchNavigation(query: string, source?: CatalogSource): Promise<NavigationMatches>;
+        searchFolders(query: string, source?: CatalogSource): Promise<{ paths: { root: string; path: string }[]; limited: boolean }>;
+        songProfile(id: string): Promise<SongProfile>;
+        hiddenContent(kind?: 'Tracks' | 'Albums', offset?: number): Promise<{
+            items: { id: string; title: string; artist: string; tracks: number }[]; more: boolean;
+        }>;
+        setTracksHidden(ids: string[], hidden: boolean): Promise<null>;
+        setAlbumHidden(id: string, hidden: boolean): Promise<{ count: number }>;
+        setTracksVocal(ids: string[], verdict: 'Vocal' | 'Instrumental' | null): Promise<null>;
+        randomTrack(options?: Pick<CatalogQuery, 'source' | 'search' | 'options'> & { currentId?: string }): Promise<CatalogEntry | null>;
+        playQuery(query?: SongQuery, trackId?: string): Promise<null>;
+        queueQuery(query?: SongQuery): Promise<null>;
         track(id: string, source?: CatalogSource): Promise<CatalogEntry>;
         /** Native local Workshop only. No single file for CUE tracks or offline fixtures. */
         localAudioFile(id: string, source?: CatalogSource): Promise<string | null>;
@@ -2023,6 +2891,13 @@ export interface WorkshopContext {
         /** Up to 12 other catalog albums by the album artist. */
         relatedAlbums(id: string, source?: CatalogSource): Promise<CatalogEntry[]>;
         albumVersions(id: string, source?: CatalogSource): Promise<AlbumVersions>;
+        editAlbumVersions(id: string, edit: { action: 'primary' | 'add' | 'remove'; version: string } | { action: 'group'; versions: string[] }): Promise<null>;
+        compareAlbums(first: string, second: string, options?: { source?: CatalogSource; page?: number }): Promise<{
+            albums: [AlbumDetails, AlbumDetails]; page: number; hasNext: boolean;
+            rows: { disc: number; number: number; tracks: [CatalogEntry | null, CatalogEntry | null] }[];
+        }>;
+        albumTags(id: string, source?: CatalogSource): Promise<{ id: string; name: string; assigned: boolean }[]>;
+        editAlbumTag(id: string, edit: AlbumTagEdit): Promise<null>;
         /** Up to 24 similar tracks, ranked using the Local catalog. */
         similarLocalTracks(id: string): Promise<CatalogEntry[]>;
         artist(id: string): Promise<LocalCatalogArtist | null>;
@@ -2040,17 +2915,25 @@ export interface WorkshopContext {
         tracksByIds(ids: string[]): Promise<CatalogEntry[]>;
         /** Recorded local catalog skips and the latest skip's UTC timestamp. */
         trackSkipStats(id: string): Promise<{ skipCount: number; lastSkippedAt: string | null }>;
+        getPlaybackBan(id: string, source?: CatalogSource): Promise<boolean>;
+        setPlaybackBan(id: string, banned: boolean, source?: CatalogSource): Promise<boolean>;
         trackVersions(id: string, source?: CatalogSource): Promise<TrackVersions>;
         /** Edit the current version group of a local track. */
         editTrackVersions(id: string, revision: string, edit: TrackVersionEdit): Promise<null>;
         /** Tracks in the order used for linked playback. */
         linkedTracks(id: string, source?: CatalogSource): Promise<VersionTrack[]>;
+        /** Use the previous ordered IDs returned by linkedTracks. [] creates or unlinks a group. */
+        editLinkedTracks(previous: string[], tracks: string[], source?: CatalogSource): Promise<null>;
         albums(options?: CatalogPageOptions): Promise<CatalogPage>;
         albumTracks(id: string, options?: CatalogPageOptions): Promise<CatalogPage>;
         artists(options?: CatalogPageOptions): Promise<CatalogPage>;
+        favoriteArtists(options?: CatalogPageOptions): Promise<CatalogPage>;
+        albumArtists(options?: CatalogPageOptions): Promise<CatalogPage>;
         artistTracks(id: string, options?: CatalogPageOptions): Promise<CatalogPage>;
         artistAlbums(id: string, options?: CatalogPageOptions): Promise<CatalogPage>;
         folderRoots(source?: CatalogSource): Promise<{ value: string; label: string }[]>;
+        folderSummary(root: string, options?: { source?: CatalogSource; parent?: string }): Promise<FolderSummary | null>;
+        folderTracks(path: string, options?: CatalogPageOptions & { recursive?: boolean }): Promise<CatalogPage>;
         folderChildren(root: string, options?: { source?: CatalogSource; parent?: string; after?: string | null; includeSummary?: boolean }): Promise<FolderChildren>;
         setAlbumRating(id: string, rating: 1 | 2 | 3 | 4 | 5 | null): Promise<null>;
         albumDetails(id: string, source?: CatalogSource): Promise<AlbumDetails>;
@@ -2065,6 +2948,14 @@ export interface WorkshopContext {
         playlistTracks(id: string, options?: { source?: CatalogSource; page?: number }): Promise<CatalogPage>;
         playlistItems(id: string, options?: { page?: number; pageSize?: number }): Promise<PlaylistItemPage>;
         playlistSummary(id: string): Promise<PlaylistSummary>;
+        inspectPlaylist(id: string, cursor?: InspectionCursor | null): Promise<PlaylistInspection>;
+        matchPlaylist(id: string): Promise<{ matched: number; remaining: number; recoveryId: string | null }>;
+        repairPlaylist(id: string, edit: PlaylistRepair): Promise<{ recoveryId: string }>;
+        setPlaylistSort(id: string, sort: PlaylistSummary['sort']): Promise<null>;
+        migratePlaylist(id: string): Promise<PlaylistImport>;
+        previewTextPlaylist(text: string): Promise<TextMatch[]>;
+        textRecordings(track: TextTrack, after?: string): Promise<TextMatch>;
+        createTextPlaylist(title: string, tracks: [TextTrack, string | null][], groupId?: string): Promise<{ id: string; count: number }>;
         playlistSummaries(options?: { page?: number; pageSize?: number; search?: string }): Promise<PlaylistSummaryPage>;
         /** Returns up to four stored occurrences per page, starting at page 1. */
         findTrackInPlaylists(trackId: string, options?: { page?: number; groupId?: string }): Promise<PlaylistMembershipPage>;
@@ -2105,6 +2996,10 @@ export interface WorkshopContext {
         setArtistFavorite(id: string, favorite: boolean): Promise<null>;
         setAlbumLiked(id: string, liked: boolean, source?: CatalogSource): Promise<null>;
         readonly tags: {
+            colors(page?: number): Promise<ReviewPage<{id: string; name: string; color: number; count: number}>>;
+            setColor(id: string, color: number): Promise<null>;
+            addTracks(id: string, ids: string[]): Promise<null>;
+            merge(id: string, targetName: string): Promise<boolean>;
             list(options?: { page?: number; target?: PersonalTagTarget }): Promise<WorkshopPageResult<PersonalTag>>;
             items(id: string, kind: PersonalTagKind, page?: number): Promise<WorkshopPageResult<PersonalTagItem>>;
             mixedItems(id: string, page?: number): Promise<{
@@ -2129,6 +3024,8 @@ export interface WorkshopContext {
         previewUrl(url: string): Promise<WorkshopArtwork | null>;
         track(id: string, source?: CatalogSource): Promise<WorkshopArtwork | null>;
         album(id: string, source?: CatalogSource): Promise<WorkshopArtwork | null>;
+        playlist(id: string, source?: CatalogSource): Promise<WorkshopArtwork | null>;
+        paletteFor(kind: 'track' | 'album' | 'artist' | 'playlist', id: string, source?: CatalogSource): Promise<CoverPalette | null>;
         /** Returns a saved artist portrait, or null if the artist has none. */
         artist(id: string, source?: CatalogSource): Promise<WorkshopArtwork | null>;
         onArtistChanged(listener: (change: { revision: string }) => Awaitable<void>): () => void;
@@ -2148,10 +3045,26 @@ export interface WorkshopContext {
         onCurrentChanged(listener: (event: { sequence: number | null; available: boolean }) => Awaitable<void>): () => void;
     };
     readonly history: {
+        search(query: string, source?: CatalogSource): Promise<{title: string; artist: string; album: string}[]>;
+        streak(): Promise<{days: HistoryDay[]; current: number; longest: number}>;
+        clock(): Promise<{minutes: number[]}>;
+        preferences(): Promise<Required<Omit<HistoryQuery,'source'|'page'|'snapshot'|'allSources'>>>;
+        tracks(selection: HistorySelection, query?: HistoryReviewQuery, week?: number): Promise<{
+            count: number; tracks: {source: CatalogSource; id: string; title: string; artist: string}[];
+        }>;
+        playSelection(selection: HistorySelection, query?: HistoryReviewQuery, mode?: HistoryMode, week?: number): Promise<{count: number}>;
+        replay(id: string, query?: HistoryQuery, mode?: HistoryMode): Promise<{count: number}>;
+        onChanged(listener: (event: {revision: number}) => Awaitable<void>): () => void;
+        maintain(action: 'prune' | 'clear', source?: CatalogSource): Promise<{removed: number} | null>;
         list(options?: HistoryQuery): Promise<HistoryPage>;
         review(options?: HistoryReviewQuery): Promise<HistoryReview>;
+        week(weeksAgo?: number, source?: CatalogSource): Promise<HistoryReview>;
+        rank(kind: 'tracks' | 'artists' | 'albums', options?: HistoryReviewQuery): Promise<HistoryPage>;
     };
     readonly playback: {
+        /** Register once during activate. Publish null to release. Returns true while mounted. */
+        registerExternal?(control: (command: ExternalPlaybackControl) => Awaitable<void>):
+            (state: ExternalPlaybackSnapshot | null) => Promise<boolean>;
         readonly bookmarks: {
             list(id: string, source?: CatalogSource): Promise<PlaybackBookmark[]>;
             add(sequence: number): Promise<PlaybackBookmark[]>;
@@ -2170,6 +3083,24 @@ export interface WorkshopContext {
         onClock(listener: (clock: PlaybackClock) => Awaitable<void>): () => void;
         /** Initial state followed by transport changes. Position ticks use onClock. */
         onTransportChanged(listener: (state: PlaybackTransport) => Awaitable<void>): () => void;
+        onSpeedChanged(listener: (state: PlaybackSpeed) => Awaitable<void>): () => void;
+        onSegmentLoopChanged(listener: (state: SegmentLoopStatus) => Awaitable<void>): () => void;
+        onPreferencesChanged(listener: (state: PlaybackPreferences) => Awaitable<void>): () => void;
+        onBehaviorChanged(listener: (state: PlaybackBehavior) => Awaitable<void>): () => void;
+        onRhythmChanged(listener: (state: RhythmSettings) => Awaitable<void>): () => void;
+        onVolumeChanged(listener: (state: PlaybackVolume) => Awaitable<void>): () => void;
+        onHighlightsChanged(listener: (state: PlaybackHighlights) => Awaitable<void>): () => void;
+        onTransitionChanged(listener: (state: PlaybackTransition) => Awaitable<void>): () => void;
+        onSmartRadioChanged(listener: (state: SmartRadioState) => Awaitable<void>): () => void;
+        onStopPlanChanged(listener: (state: StopState) => Awaitable<void>): () => void;
+        getStopPlan(): Promise<StopState>;
+        setStopPlan(plan: StopPlan | null): Promise<null>;
+        pauseTrack(sequence: number): Promise<null>;
+        resumeTrack(sequence: number): Promise<null>;
+        restartTrack(sequence: number): Promise<null>;
+        jumpHighlight(sequence: number): Promise<null>;
+        toggleReverse(sequence: number): Promise<null>;
+        adjustVolume(delta: number): Promise<null>;
         get(): Promise<PlaybackSnapshot>;
         getClock(): Promise<PlaybackClock>;
         getTransport(): Promise<{ state: PlaybackTransport; clock: PlaybackClock }>;
@@ -2182,6 +3113,26 @@ export interface WorkshopContext {
         getSpeed(): Promise<PlaybackSpeed>;
         setSpeed(rate: number, mode: PlaybackSpeedMode): Promise<PlaybackSpeed>;
         getSegmentLoop(): Promise<SegmentLoopStatus>;
+        getPreferences(): Promise<PlaybackPreferences>;
+        getBehavior(): Promise<PlaybackBehavior>;
+        /** Pass the complete object from getBehavior with your changes. */
+        setBehavior(behavior: PlaybackBehavior): Promise<PlaybackBehavior>;
+        getRhythm(): Promise<RhythmSettings>;
+        setRhythm<K extends Exclude<keyof RhythmSettings, 'available'>>(setting: K, value: RhythmSettings[K]): Promise<RhythmSettings>;
+        getVolume(): Promise<PlaybackVolume>;
+        /** Gain 0–1 or dB −120–0. At zero gain db is null. */
+        setSoftwareVolume(level: { gain: number; db?: never } | { db: number; gain?: never }): Promise<PlaybackVolume>;
+        setVolumePreference<K extends keyof VolumePreferences>(setting: K, value: VolumePreferences[K]): Promise<PlaybackVolume>;
+        getHighlights(): Promise<PlaybackHighlights>;
+        getTransition(): Promise<PlaybackTransition>;
+        getSmartRadio(): Promise<SmartRadioState>;
+        setRadioRules(rules: RadioRules): Promise<SmartRadioState>;
+        radioFeedback(candidate: RadioCandidate, keep: boolean): Promise<null>;
+        reduceRadioFrequency(kind: 'Artist' | 'Album' | 'Genre', value: string): Promise<null>;
+        setPreference<K extends Exclude<keyof PlaybackPreferences, 'automixStatus'>>(setting: K, value: PlaybackPreferences[K]): Promise<PlaybackPreferences>;
+        getPlaylistRule(id: string, source?: CatalogSource): Promise<PlaylistRule | null>;
+        /** Replaces the entire override. Pass null to inherit all global settings. */
+        setPlaylistRule(id: string, rule: Partial<PlaylistRule> | null, source?: CatalogSource): Promise<null>;
         editSegmentLoop(trackInstance: string, edit: SegmentLoopEdit): Promise<SegmentLoopStatus>;
         setRate(rate: number): Promise<number>;
         control(command: PlaybackCommand): Promise<null>;
@@ -2202,6 +3153,12 @@ export interface WorkshopContext {
         getLyrics(): Promise<{ lines: LyricLine[]; trackOffsetMs: number }>;
     };
     readonly audio: {
+        readonly workbench: AudioWorkbench;
+        getLevels(): Promise<AudioLevels | null>;
+        onLevels(listener: (levels: AudioLevels | null) => Awaitable<void>): () => void;
+        getVocalSeparation(): Promise<WorkshopVocalSeparation>;
+        startVocalSeparation(sequence: number): Promise<WorkshopVocalSeparation | null>;
+        stopVocalSeparation(): Promise<WorkshopVocalSeparation>;
         readonly vst3: {
             getStatus(): Promise<{
                 available: boolean;
@@ -2248,13 +3205,37 @@ export interface WorkshopContext {
         getAnalysis(): Promise<AudioAnalysisFrame | null>;
         /** Requires ECHO Pro DSP. Use getGraph to obtain the current revision. */
         readonly dsp: {
+            getEqualizer(): Promise<WorkshopEqualizer>;
+            editEqualizer(edit: EqualizerEdit): Promise<WorkshopEqualizer>;
+            getControls(): Promise<WorkshopSoundControls>;
+            setControl(change: SoundChange): Promise<WorkshopSoundControls>;
+            scenes(): Promise<ListeningScenes>;
+            applyScene(id: string, bind?: boolean): Promise<ListeningScenes>;
+            saveScene(name: string, id?: string): Promise<boolean>;
+            deleteScene(id: string): Promise<boolean>;
+            getDynamics(processor: 'compressor' | 'multiband' | 'deEsser'): Promise<DynamicsReading | null>;
+            onChanged(listener: (event: {revision: number}) => Awaitable<void>): () => void;
+            listModules(): Promise<string[]>;
+            getModule(moduleId: string): Promise<Record<string, Json>>;
+            /** workshopAudioEffect is released when the owning native plugin stops. */
+            setModule(moduleId: 'channelMatrix' | 'workshopAudioEffect', state: Record<string, Json>): Promise<Record<string, Json>>;
             getGraph(): Promise<DspGraph>;
             applyGraph(graph: DspGraph): Promise<DspGraph>;
             getRackOrder(): Promise<string[]>;
             setRackOrder(order: string[]): Promise<string[]>;
         };
         readonly output: {
+            getProcessing(): Promise<AudioProcessing>;
+            setProcessing(change: AudioProcessingChange): Promise<AudioProcessing>;
+            setSrcRate(rate: WorkshopSrcRate | null): Promise<AudioProcessing>;
+            history(): Promise<OutputHistory>;
+            resetEngine(): Promise<boolean>;
+            onProcessingChanged(listener: (state: AudioProcessing) => Awaitable<void>): () => void;
             getStatus(): Promise<AudioOutputStatus>;
+            getVolumePolicy(id: string): Promise<boolean | null>;
+            /** null clears the override and restores the global setting. */
+            setVolumePolicy(id: string, remember: boolean | null): Promise<boolean | null>;
+            setDefaultDeviceFallback(enabled: boolean): Promise<ConfiguredAudioOutput>;
             listDevices(): Promise<AudioOutputDevice[]>;
             /** Apply a local route change and return the accepted configuration. */
             setOutput(change: AudioOutputChange): Promise<ConfiguredAudioOutput>;
@@ -2263,6 +3244,36 @@ export interface WorkshopContext {
     };
     readonly queue: {
         onChanged(listener: (event: QueueChange) => Awaitable<void>): () => void;
+        getState(): Promise<QueueChange>;
+        getStats(): Promise<QueueStats>;
+        replaceWithHistory(queueId: number): Promise<{count: number}>;
+        replaceWithSample(queueId: number, source?: CatalogSource): Promise<{count: number}>;
+        getLastEdit(): Promise<QueueEditReceipt | null>;
+        /** Up to three planned successors, in playback order. */
+        getUpcoming(options?: { queueId?: number; sequence?: number }): Promise<UpcomingQueue>;
+        recommendationContext(): Promise<RecommendationContext>;
+        prepareNext(identity: RecommendationIdentity, trackIds: string[]): Promise<RecommendationCommit>;
+        cancelPrepared(identity: RecommendationIdentity, queueIds: string[]): Promise<RecommendationCommit>;
+        createPlaylist(queueId: number, title: string, groupId?: string): Promise<{ id: string; count: number }>;
+        playFrom(tracks: QueueItem[], seconds: number, index?: number): Promise<null>;
+        playInterlude(track: QueueItem, seconds?: number): Promise<null>;
+        insertAt(queueId: number, offset: number, tracks: QueueItem[]): Promise<null>;
+        insertFirst(tracks: QueueItem[]): Promise<null>;
+        playSelection(queueId: number, indices: number[]): Promise<null>;
+        queueInterludes(queueId: number, indices: number[]): Promise<null>;
+        toggleStop(queueId: number, occurrenceId: string): Promise<null>;
+        clear(queueId: number): Promise<null>;
+        clearUpcoming(queueId: number): Promise<null>;
+        undo(queueId: number): Promise<null>;
+        undoClear(queueId: number): Promise<null>;
+        undoRemoval(queueId: number, index: number): Promise<null>;
+        cancelInsert(queueId: number, index: number): Promise<null>;
+        remove(queueId: number, indices: number[]): Promise<null>;
+        move(queueId: number, from: number, to: number): Promise<null>;
+        moveTo(queueId: number, indices: number[], offset: number): Promise<null>;
+        moveAfterCurrent(queueId: number, indices: number[]): Promise<null>;
+        reorder(queueId: number, indices: number[]): Promise<null>;
+        setRemoveAfterPlay(queueId: number, indices: number[], enabled: boolean): Promise<null>;
         /** limit is 1–256 and defaults to 256. Supply queueId when continuing a previous page. */
         get(options?: { offset?: number; queueId?: number; limit?: number }): Promise<QueuePage>;
         getWindow(options?: QueueWindowOptions): Promise<QueueWindow>;
@@ -2273,6 +3284,7 @@ export interface WorkshopContext {
             list(): Promise<SavedQueueSummary[]>;
             save(queueId: number): Promise<null>;
             restore(queueId: number, snapshotId: string): Promise<null>;
+            resume(queueId: number, snapshotId: string): Promise<null>;
             remove(snapshotId: string): Promise<null>;
             undoRemove(snapshotId: string): Promise<null>;
         };
@@ -2296,6 +3308,10 @@ export interface WorkshopContext {
         register(id: string, descriptor: Descriptor & {
             /** Overrides sidebar visibility. Defaults to true for ordinary pages and false for lyrics pages. */
             sidebar?: boolean;
+            /** Optional pages.sidebarIconPath feature. Supply SVG d data only, up to 1024 bytes.
+             * ECHO uses a 24 × 24 viewBox, a rounded 1.9-unit stroke in the sidebar color and no fill.
+             * Older hosts ignore this field and show the default plugin icon. */
+            sidebarIconPath?: string;
         } & (
             { presentation: 'lyrics-view'; window?: never; permissions?: LyricsViewPermission[]; settingsPage?: string;
                 /** List this page in the style gallery. Requires pages.lyricsStyles. */
@@ -2317,13 +3333,31 @@ export interface WorkshopContext {
                 lyricsStyle?: boolean; lyricsStylePreview?: string;
                 renderFrames?: (request: LyricsFrameRequest) => Awaitable<void> } |
             { presentation: 'lyrics-settings'; window?: never; permissions?: LyricsViewPermission[] } |
-            /** A card floating over the MV stage while this plugin's MV source plays. One per plugin.
-             * Control it with `WorkshopPage.overlay`. Requires pages.mvOverlay. */
+            /** A card or transparent drawing over this plugin's selected video. One per plugin.
+             * Use pages.mvOverlay for a card or pages.mvOverlay.transparent for a bare scene. */
             { presentation: 'mv-overlay'; window?: never } |
+            /** Optional companion card opened from MV settings. Requires an mv-overlay
+             * page in the same plugin and pages.mvOverlay.controls. */
+            { presentation: 'mv-controls'; window?: never } |
             { presentation?: never; window?: { width?: number; height?: number } }
-        ), open: (request: { signal: AbortSignal; windowId: string | null; lyricsView: LyricsViewLayout | null }) => Awaitable<WorkshopPage>): void;
+        ), open: (request: {
+            signal: AbortSignal; windowId: string | null; lyricsView: LyricsViewLayout | null;
+            /** MV overlays and their controls. Null outside this provider's stage. */
+            mvPlayback?: Readonly<MvPlayback> | null;
+            /** True when entering a sidebar page. Omitted during background refreshes. */
+            mounting?: true;
+            /** The host still holds this layout's image slots. Omitted on a cold open or eviction. */
+            retainedLayoutKey?: string;
+        }) => Awaitable<WorkshopPage>): void;
     };
     readonly mv: {
+        /** Requires pages.mvOverlay.transparent. Returns null outside this provider's stage. */
+        getPlayback(): Promise<MvPlayback | null>;
+        /** Requires pages.mvOverlay.data. Acknowledges the latest data without a page reload.
+         * Returns false if the stage, source or supplied seek revision has expired. */
+        setOverlayData(update: MvOverlayUpdate): Promise<boolean>;
+        /** Ordered transitions for this plugin's MV stage. Returns an unsubscribe function. */
+        onPlayback(listener: (event: MvPlaybackEvent) => Awaitable<void>): () => void;
         registerSessionProvider(id: string, descriptor: Descriptor & {
             matchPreferences?: boolean; qualities?: {value: string; label: string}[];
             /** Selection becomes the saved preference for the current track. */
@@ -2332,6 +3366,9 @@ export interface WorkshopContext {
         registerProvider(id: string, descriptor: Descriptor, handlers: WorkshopMvProvider): void;
     };
     readonly sources: {
+        onChanged(listener: (event: RegistryChange) => Awaitable<void>): () => void;
+        /** sources.localMatch. Return up to three ranked catalog references. */
+        registerLocalMatch(handler: (input: {track: LocalMatchTrack; signal: AbortSignal}) => Awaitable<LocalMatchCandidate[] | null>): void;
         readonly detailAvailable?: true;
         /** Admit playback of this plugin’s own paginated collection. Resolution continues after the action returns. */
         playCollection(providerId: string, collectionId: string, options?: { startTrackId?: string }): Promise<SourceCollectionPlayback>;
@@ -2341,6 +3378,13 @@ export interface WorkshopContext {
         list(): Promise<SourceDescriptor[]>;
         search(source: SourceKey, query: string, options?: SourcePageOptions): Promise<SourceCatalogPage>;
         browse(source: SourceKey, collectionId?: string | null, options?: SourcePageOptions): Promise<SourceCatalogPage>;
+        /** Look up public metadata from another enabled source. IDs are opaque. */
+        detail(source: SourceKey, kind: SourceDetailKind, collectionId: string): Promise<SourceDetailOverview>;
+        artistAlbums(source: SourceKey, artistId: string, options?: SourcePageOptions): Promise<SourceDetailAlbums>;
+        albumShelf(source: SourceKey, query: {artist: string; album?: string | null; year?: number | null}): Promise<SourceAlbumShelf>;
+        getTrackLike(source: SourceKey, providerTrackId: string): Promise<{liked: boolean} | null>;
+        /** Only the plugin that registered this provider may request a write. */
+        trackLike(providerId: string, providerTrackId: string, liked?: boolean, signal?: AbortSignal): Promise<{liked: boolean} | null>;
         /** Local providers only. Never include credentials in the returned snapshot. */
         session(id: string, action?: SourceSessionAction, signal?: AbortSignal): Promise<SourceSession>;
         registerProvider(id: string, descriptor: Descriptor & { placement?: 'playlists'; albumShelfTitle?: string; stream?: boolean }, handlers: SearchSource): void;
@@ -2353,6 +3397,7 @@ export interface WorkshopContext {
         invoke(pluginId:string, name:string, major:number, input?:Json):Promise<Json>;
     };
     readonly commands: {
+        onChanged(listener: (event: RegistryChange) => Awaitable<void>): () => void;
         /** Commands registered in the connected Core, or this host in single-process mode. */
         readonly core: {
             list(): Promise<CommandDescriptor[]>;
@@ -2399,6 +3444,6 @@ export interface WorkshopContext {
             | { groups: LyricsBarGroups; items?: never }
         )): void;
     };
-    readonly metadata: TagRegistry;
+    readonly metadata: MetadataClient;
     readonly covers: TagRegistry;
 }

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://echo.example/schemas/workshop/gpui-theme.schema.json",
+  "title": "ECHO GPUI native theme extension",
+  "description": "gpui-theme.json beside a Workshop theme's theme.json. Original ECHO ignores it; ECHO GPUI reads it when importing or applying the theme.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "schemaVersion", "id", "light", "dark"],
+  "properties": {
+    "type": { "const": "echo-gpui-theme-extension" },
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "description": "Same as the theme's id." },
+    "heroImage": { "type": "string", "pattern": "[.]png$", "description": "Package-relative static PNG for the responsive home header. Maximum 2 MiB and 1536 pixels per side." },
+    "mark": { "enum": ["zigzag", "meter", "wave", "cursor", "dimension", "seal", "prism"] },
+    "light": { "$ref": "#/$defs/side" },
+    "dark": { "$ref": "#/$defs/side" },
+    "parts": {
+      "type": "object",
+      "description": "Unknown parts and values fall back to the standard drawing.",
+      "properties": {
+        "progress": { "enum": ["duo", "beam"] },
+        "playButton": { "enum": ["standard", "prism", "dial"] },
+        "nowPlaying": { "enum": ["bars", "spectrum"] },
+        "selection": { "enum": ["band", "refraction"] },
+        "entrance": { "enum": ["none", "sweep"] },
+        "backdrop": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["glow", "stars", "band", "grooves"] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["titlebar", "selected", "progress", "like", "mark"],
+      "properties": {
+        "wash": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/hex" } },
+        "washAngle": { "type": "integer", "minimum": 0, "maximum": 360 },
+        "titlebar": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/hex" } },
+        "selected": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/hex" } },
+        "progress": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/hex" } },
+        "like": { "$ref": "#/$defs/hex" },
+        "mark": { "$ref": "#/$defs/hex" },
+        "spectrum": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "$ref": "#/$defs/hex" } }
+      }
+    }
+  }
+}

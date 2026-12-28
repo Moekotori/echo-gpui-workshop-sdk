@@ -1,6 +1,7 @@
 // Uses the native controller for Core discovery, peer checks, and zone routing.
 import { spawn } from 'node:child_process';
-import { catalogClient, transportShortcuts, queueShortcuts } from '../lib/catalog-client.mjs';
+import { catalogClient, historyClient, sourceInfoClient, tagClient, transportShortcuts, queueShortcuts,
+    podcastClient, radioClient, outputPolicies, audioTools, dspTools } from '../lib/catalog-client.mjs';
 import { provide } from './provider.mjs';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
@@ -213,7 +214,9 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
             return provide(contributions, openProviderChannel, registrations);
         },
         describe: () => invoke('host.describe'),
+        environment: () => invoke('host.environment'),
         sources: {
+            ...sourceInfoClient(invoke),
             list: () => invoke('sources.list'),
             browse: (source, collectionId = null, options) => invoke('sources.browse', { source, collectionId, ...sourcePage(options) }),
             search: (source, query, options) => invoke('sources.search', { source, query, ...sourcePage(options) }),
@@ -232,6 +235,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
                 list: () => invoke('queue.saved.list'),
                 save: queueId => invoke('queue.saved.save', { queueId }),
                 restore: (queueId, snapshotId) => invoke('queue.saved.restore', { queueId, snapshotId }),
+                resume: (queueId, snapshotId) => invoke('queue.saved.resume', { queueId, snapshotId }),
                 remove: snapshotId => invoke('queue.saved.remove', { snapshotId }),
                 undoRemove: snapshotId => invoke('queue.saved.undoRemove', { snapshotId }),
             },
@@ -274,8 +278,12 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         },
         media: {
             current: () => invoke('media.current'),
+            getBroadcast: () => invoke('media.getBroadcast'),
         },
+        podcasts: podcastClient(invoke),
+        radio: radioClient(invoke),
         home: {
+            resume: (id, seconds) => invoke('home.resume', { id, seconds }),
             overview: (source = 'Local') => invoke('home.overview', { source }),
             activity: (source = 'Local') => invoke('home.activity', { source }),
             daily: (source = 'Local') => invoke('home.daily', { source }),
@@ -287,6 +295,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         },
         library: catalogClient(invoke),
         audio: {
+            ...audioTools(invoke),
             vst3: { getStatus: () => invoke('audio.vst3.getStatus', {}) },
             canvas: {
                 start: options => invoke('audio.canvas.start', options),
@@ -301,12 +310,17 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
             getSignalPath: () => invoke('audio.getSignalPath'),
             getAnalysis: () => invoke('audio.getAnalysis'),
             dsp: {
+                ...dspTools(invoke),
+                listModules: () => invoke('audio.dsp.listModules'),
+                getModule: moduleId => invoke('audio.dsp.getModule', { moduleId }),
+                setModule: (moduleId, state) => invoke('audio.dsp.setModule', { moduleId, state }),
                 getGraph: () => invoke('audio.dsp.getGraph'),
                 applyGraph: graph => invoke('audio.dsp.applyGraph', graph),
                 getRackOrder: () => invoke('audio.dsp.getRackOrder'),
                 setRackOrder: order => invoke('audio.dsp.setRackOrder', { order }),
             },
             output: {
+                ...outputPolicies(invoke),
                 getStatus: () => invoke('audio.output.getStatus'),
                 listDevices: () => invoke('audio.output.listDevices'),
                 setOutput: change => invoke('audio.output.setOutput', change),
@@ -314,16 +328,17 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
             },
         },
         artwork: {
+            playlist: catalogItem('artwork.playlist'),
+            paletteFor: (kind, id, source = 'Local') => invoke('artwork.paletteFor', { kind, id, source }),
             track: catalogItem('artwork.track'),
             album: catalogItem('artwork.album'),
             artist: catalogItem('artwork.artist'),
             current: sequence => invoke('artwork.current', { sequence }),
             getPalette: sequence => invoke('artwork.getPalette', { sequence }),
         },
-        history: {
-            list: (options = {}) => invoke('history.list', options),
-            review: (options = {}) => invoke('history.review', options),
-        },
+        history: historyClient(invoke),
+        metadata: tagClient(invoke, 'metadata'),
+        covers: tagClient(invoke, 'covers'),
         lyrics: {
             providers: () => invoke('lyrics.providers'),
             search: (track, source) => invoke('lyrics.search', { track, source }),
@@ -345,6 +360,7 @@ export function createCoreClient({ database, appId, zone = 1, executable = defau
         sleepTimer: {
             getStatus: () => invoke('sleepTimer.getStatus'),
             start: input => invoke('sleepTimer.start', input),
+            afterTrack: (sequence, action = 'pause', fadeOut = false) => invoke('sleepTimer.afterTrack', { sequence, action, fadeOut }),
             cancel: () => invoke('sleepTimer.cancel'),
         },
         commands: {

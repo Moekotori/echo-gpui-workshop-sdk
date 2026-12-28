@@ -4,6 +4,15 @@
 
 | 接口 | 清单授权 |
 | --- | --- |
+| `echo.host.environment`、`onPolicyChanged`、`echo.audio.getVocalSeparation` | `playback:read`。停用人声分离需 `playback:control` |
+| `echo.library.trackReviews`、`notes`、`inbox`、`tags.colors`、`versionGroups`、`playlistDuplicates`、`playlistRevisions`、`comparePlaylists`、`issues`、`onWatchChanged` | `library:read`。读取 `changes`、`folderSettings`、`lastScan`、`getFolderWatch` 和 `folderHealth` 还需 `library:path` |
+| `echo.library.setTrackRatings`、`setTrackNote`、`tags.addTracks`、`tags.setColor`、`archiveInbox`、`reviewIssue` | `library:personal-write` |
+| `echo.library.editLinkedTracks`、`pinPlaylist`、`reorderPlaylistItems`、`echo.metadata.reload` | `library:control` |
+| `echo.history.search`、`streak`、`clock`、`preferences`、`onChanged` | `home:read`。读取 `tracks` 与 `echo.library.collectionResume` 还需 `library:read` |
+| `echo.history.playSelection`、`echo.home.resume`、`echo.queue.replaceWithHistory` | `home:read`、`library:read` 和 `queue:control`。随机播放歌单与样本队列只需后两项 |
+| `echo.audio.getLevels` 和 `onLevels` | `audio:spectrum` |
+| `echo.audio.output.getProcessing`、`history`、`onProcessingChanged` | `audio:output-read`。使用 `setProcessing` 和 `setSrcRate` 还需 `audio:output-write` |
+| `echo.audio.dsp.getEqualizer`、`getControls`、`getDynamics`、`scenes`、`onChanged` | `audio:dsp-read`。使用 `editEqualizer`、`setControl` 和 `applyScene` 还需 `audio:dsp-write`，宿主继续检查功能授权 |
 | `echo.network.request`、`cancel` | `network:request` + 外层清单 `networkHosts`，支持 GET、HEAD、POST，使用 Range 或图片 Accept 请求二进制 |
 | 可信入口 `context.hostInvoke("web.*")`、`"mediaImport.*"` | `system:full`、`fs:plugin`、`network:request`；下载端口由可信入口声明 |
 | `echo.storage.isSecure/get/set/remove` | `fs:plugin`；`remoteModels.credentialKeys`、资料提供器的 `activationStorageKey` 和可信入口的 `credentials.keys` 交给系统凭据存储 |
@@ -11,6 +20,20 @@
 | `scanInputExtensions` 与可信入口 `prepareScanInputs` | `library:scan-preprocess`、`system:full` 和 `background:run`；为 ECHO 本地目录扫描准备受支持的输入文件 |
 | `echo.presence.steam` | `presence:control` 和用户的 Steam 状态设置；停用插件清除它持有的状态 |
 | `echo.events.on("playback:status")`、播放与队列操作 | `playback:read`、`playback:control`、`queue:control` 分别授权 |
+| `echo.media.getBroadcast`、`echo.playback.getBehavior/getVolume/getRhythm/getHighlights/getTransition/getSmartRadio` 和对应变更事件 | `playback:read` |
+| `echo.playback.setSoftwareVolume` | `playback:control` |
+| `echo.playback.setBehavior/setRhythm/setVolumePreference/setRadioRules/radioFeedback/reduceRadioFrequency` | `playback:control` 和 `library:personal-write` |
+| `echo.podcasts.list/get/episodes/latest/episode/next`、`echo.radio.list/get/history`、两者的 `onChanged` 和 `echo.library.getPlaybackBan` | `library:read`。使用已保存的广播目录，地址由宿主管理 |
+| `echo.podcasts.markPlayed`、`echo.library.setPlaybackBan` | `library:personal-write` |
+| `echo.queue.getStats/getUpcoming/getLastEdit` | `queue:read` |
+| `echo.playback.getPreferences`、`getPlaylistRule`、`onPreferencesChanged`、`onSpeedChanged`、`onSegmentLoopChanged`、`onStopPlanChanged` | `playback:read` |
+| `echo.playback.setPreference`、`setPlaylistRule`、`editSegmentLoop` 的 `saveSkip`、`saveIntro` 和 `removeSkip` | `playback:control` 和 `library:personal-write`。持久化跳过操作可检查 `playback:editSkips` |
+| `echo.library.search`、`previewTextPlaylist`、`inspectPlaylist`、`onPlaylistsChanged` | `library:read`。目录与导航搜索还需 `library:path` |
+| `echo.library.playQuery(query, trackId?)` | `library:read` 和 `queue:control`。使用 `getTracks` 的筛选与排序，忽略传入的页码。按需分页，随机排序和结果之外的指定曲目会报错 |
+| `echo.library.createTextPlaylist`、`matchPlaylist`、`repairPlaylist`、`setPlaylistSort`、`migratePlaylist`、`editAlbumVersions` | `library:control` |
+| `echo.library.setTracksHidden`、`setAlbumHidden`、`setTracksVocal`、`editAlbumTag` | `library:personal-write` |
+| `echo.history.week`、`echo.history.rank` | `home:read`。`echo.library.songProfile` 还需要 `library:read` |
+| `echo.lyrics.providers.list`、`echo.metadata.providers.list`、`echo.covers.providers.list` 及对应的 `onChanged` | 分别需要 `lyrics:read`、`metadata:read`、`covers:read` |
 | `echo.audio.output.getSignalPath()` 和 `onSignalPathChanged()` | `audio:output-read` |
 | `echo.library.getArtistArtwork()`、`getTrackVersions()`、`getLinkedTracks()` | `library:read`；读取本机曲库 |
 | 本地中继音频和封面 | `sources:relay`、`sources:direct`、`sources:provide` 和 `system:full` |
@@ -54,6 +77,8 @@
 
 当 `echo.ui.gridWindow` 可用时，单列列表可通过 `grid.window` 只发送一段定高行。`offset` 是 `items` 第一项的零基序号，`total` 是当前可滚动的行数，`itemHeight` 不含 `grid.gap`。将 `request.input` 设为对象，宿主接近已发送范围的边缘时会附上目标行号 `index`。受数据大小限制时，仍须让返回片段覆盖目标行。可继续使用 `grid.more` 请求远端下一批数据。留出视口两侧的预读行，同一列表续页或更新图片时沿用 `layout.key`，让宿主保留滚动位置。
 
+支持 `echo.ui['gridWindow.columns']` 时，`maxColumns` 可大于 1。多列网格按单个条目计算 `offset`、`total` 和 `index`。支持 `echo.ui.retainOnReturn` 时，`open(panelId, signal, options)` 的第三个参数会标明 `mounting` 和可复用的 `retainedLayoutKey`。刚进入页面时，仅在布局键匹配时省略旧图片。
+
 当 `echo.ui.rowContextMenu === true` 时，布局行可声明 [`contextMenu`](../README.md#行右键菜单)。菜单动作和该页按钮共用同一个处理器。
 
 通过 `echo.ui.liveFields` 查询即时提交能力，通过 `echo.ui.searchField` 查询原生搜索框能力。页面可将一个非密文文本字段设为 `search: true, live: true` 并提供 `submit`。主窗口的插件页支持 Ctrl+F（macOS 为 ⌘F）聚焦，以及用 Esc 或输入框内的清除按钮提交空查询。字段的 `value` 应返回当前已应用的查询。`echo.ui.sharedHeaderFields === true` 时，布局的 `header` 和 `scrolledHeader` 可以各放置同一字段一次，两个顶栏共用输入和焦点。
@@ -94,15 +119,57 @@
 
 可信入口可调用 `context.hostInvoke("sandbox.evaluate", { origin, code })`。填入外层清单声明的 HTTPS 来源，代码在隔离、离线的浏览器页面执行，返回 JSON 值。可用 `sandbox.destroy` 释放会话。登录使用独立的 `web.*` 会话，保存凭据通过清单声明的 `credentials.keys`。
 
-## osu! 1.8.0
+网页登录可用 `web.open({ deferSessionSave: true })` 暂存登录窗口的 Cookie。通过 `web.fetchText` 或 `web.fetchJson` 确认用户身份后再调用 `web.close({ saveSession: true })`，普通关闭会丢弃待确认的会话。`web.state({ checkSaved: true })` 返回 `hasSession` 表示本机有未过期的 Cookie，实际登录状态仍需由网站确认。凭据暂不可用时检查 `credentialsError` 并稍后重试。公开请求可传 `credentials: 'omit'`。
 
-从 ECHO GPUI 仓库运行以下命令，产物目录可由 GPUI 的「插件 → 从文件安装」选择：
+## osu! 1.12.0
+
+输入可用原版 1.8.0、1.8.1 或已发布并通过文件校验的 GPUI 1.11.0 包。输出目录可在「插件 → 从文件安装」选择。新版使用曲库读取、谱面路径、歌单写入、队列读取与控制、在线音源和本机音频转发权限。
 
 ```sh
 node examples/workshop/osu/adapt.mjs /path/to/echo/workshop/osu/content/echo.workshop.json /path/to/osu-gpui
 ```
 
-适配器保留原插件的可信入口、账号逻辑、下载源和段位算法，为 GPUI 增加原生面板入口，重新生成外层文件校验值。
+保留原版账号、下载源和段位算法。适配器校验输入及插入点，生成新的原生页面、可信入口和文件校验值。可用 `node --test examples/workshop/osu/page.test.mjs` 快速验证页面逻辑。
+
+未选玩家时，首页提供玩家查询、谱面搜索和四种模式的比赛图池入口。玩家资料展示官网横幅、等级和最多 90 天的全球排名走势，窄窗口优先保留关键数据。游客可搜索谱面，查看公开玩家的 BP、近期成绩、收藏、最多游玩和发布谱面，播放可用音频并使用镜像下载。网页登录后可查找好友，查看好友的近期成绩、BP 或最多游玩，直接播放对应曲目。官网下载需要网页登录。网页会话与可选的 API 登录分别从系统凭据存储恢复，官网撤销授权或会话到期后需要重新登录。
+
+- 列表和封面墙滚动到末尾附近会自动加载，下载队列和本地谱面选择也可直接滚动。宿主支持 `pages.gridWindow.columns` 时，封面墙会按窗口宽度排成 1 至 4 列。支持 `pages.retainOnReturn` 时，返回普通浏览页可直接恢复上次可见内容。
+- 封面优先从内存读取，列表、封面墙和比赛图池共用缓存。压缩图片内存上限 20 MiB，磁盘缓存上限 64 MiB 或 4096 张，封面有效期 30 天，头像为 12 小时。游客查看的公开 BP 首批结果另存 5 分钟，刷新可立即更新。
+- 「关注」把玩家存到本机。查询后可看近期成绩和已浏览过的 BP 排名、PP 变化。单击曲名、封面或列表行直接播放，暂停的歌曲会从原位置继续。通过右键或「…」中的「查看详情」切换难度，播放和下载操作固定在弹窗底部。筛选会随滚动继续匹配后续结果，缺少筛选字段的谱面不参与匹配。歌单同步和下载全部 BP 在逐页读取时复用筛选。
+- 单击曲目从当前位置起播，播放中再点可暂停。右键可只播一首、插播、追加、打开官网和重下。顺序播放接近队尾时按原筛选条件自动续页并提前读取下一首的音源信息。手动改变队列时停止续页。自动续页需要队列读取和混合队列接口。
+- 播放优先使用匹配难度的本地歌曲。未匹配时先核对官网的下载状态，再读取完整谱面音频。小夜直链不可用时，依次尝试无视频谱面包、Nerinyan 和 Mino。备用包仅在内存中按谱面集与难度编号解析音频，支持拖动进度，单包上限 96 MiB、单曲上限 48 MiB。音频长度取决于谱面使用的版本。未指定难度且包含多首歌曲时需要先选难度，关闭下载的谱面只能使用本地音频。
+- 「更多 → 多选歌曲」支持跨页选择、加入队列和存入 osu! 收藏。收藏到 ECHO 和添加到本地歌单只处理已入库的歌曲，其余仍保留选择。下载时按谱面集去重，失败可在封面墙重试，成功替换的旧包在原位置留有 `.previous-*` 备份。
+- 顶部时钟入口提供最近 60 首在线播放记录、断点续听、插件收藏、最近搜索和访问的玩家。记录保存在本机，可清空。筛选面板最多保存 12 组常用条件。
+- 「同步到歌单」按玩家、列表和模式分开管理，仅追加匹配的本机歌曲，保留歌单中原有项。导入新谱面后再次同步即可补齐。账号 BP 可设置固定、定时轮播、切歌轮播和跟随播放的 Steam 状态。海报包含已加载的前 100 条 BP 筛选结果与可用曲绘。
+- 本地歌曲的详情可应用成绩 Mod 倍速或自定速度，设置 A/B 点并记住。mania 预览可按曲名、曲师、难度或编号查找已扫描的本机谱面。没有索引搜索接口时，仍可使用下载目录与编号查询。支持切换难度、下落流速和 .osk 皮肤。进入预览时恢复选择，不自动播放。
+
+「比赛」无需登录即可浏览。按模式、赛事、届次、轮次和选曲位筛选，点选曲位标签可快速筛选或取消。按 Ctrl+F 搜索本届的曲名、曲师、谱师、轮次或谱面编号。Esc 依次关闭弹层、清空搜索、退出比赛。
+
+单击曲名、封面或行空白处从该曲开始连播。通过右键或「…」中的「查看选曲详情」查看谱面，已导入的 mania 谱面可以直接预览。缺少链接的选曲可搜曲名、输入谱面集编号或粘贴官网链接，核对难度后保存关联，也可取消关联。未关联时连播跳过该项。默认跟随图池标注的倍速，离开对应选曲时恢复原设置，保留用户中途手动调整的速度。可在插件设置中关闭跟随。右上角可查看下载队列，关闭后回到原图池。
+
+构建时直接读取 `arcade-rhythm/osu` 的比赛目录，导出的独立 SDK 使用同一目录生成的 `osu/tournament-data.json`。插件包的 `TOURNAMENTS.txt` 保留来源和许可信息。用 `node --test examples/workshop/osu/tournaments.test.mjs` 验证图池。
+
+### 原生面板扩展
+
+在包清单的 `contributes.panels[]` 中为每个原生面板设置可选的 `sidebarIconPath`。例如，下面的路径会在侧栏绘制五条声波线。
+
+```json
+{
+  "id": "meter",
+  "title": "电平表",
+  "sidebarIconPath": "M3 10V14M7.5 6V18M12 3V21M16.5 8V16M21 10V14"
+}
+```
+
+保留面板原有的入口字段。只传 SVG 路径数据，最多 1024 字节。坐标范围为 24 × 24，宿主使用宽 1.9 的圆头描边，无填充。可用 `echo.ui.sidebarIconPath` 检查 GPUI 支持情况。旧版 GPUI 沿用默认图标。
+
+- 可选的 `library.searchCharts({format: 'osu', mode: 3, query, cursor})` 需要 `library:read`，按模式在本地扫描索引内查询可播放的谱面，每批最多 32 条。返回 `items` 和下一批使用的 `cursor`，结束时游标为 `null`。只向有 `library:path` 的插件返回路径。独立 Core 不提供这项本机查询。
+
+在清单 `contributes.panels[]` 声明 `hideHeader: true`，可在首帧就隐藏标题和返回按钮。页面也应返回 `hideHeader: true`。面板名称仍用于导航。
+
+- `library.lookupCharts` 需要 `library:read`。按请求顺序返回本机扫描索引的精确匹配，格式目前为 `osu`。每批最多 100 个编号。批量查询每个谱面集最多返回两个不同的音频标识，多个结果需选难度。`detailed: true` 每次限一个查询，最多返回 128 个难度，只有 `library:path` 可获得文件路径。
+- `library.playlists.appendNew` 需要 `library:control`，按歌单已有项去重。`queue.submitTracks` 需要 `queue:control`，接受本地曲目 ID 或本插件音源引用，后者另需 `sources:provide` 和 `playback:control`。`playback.getSegmentLoop` 和 `editSegmentLoop` 沿用播放实例标识，避免误改下一首。
+- `files.exportPoster` 需要 `fs:export`，使用本地字体、最多 100 项和可选的 PNG/JPEG 数据生成 PNG，用户取消保存时返回 `saved: false`。`ui.chooseRhythmSkin` 从用户选择的 .osk 导入独立皮肤，使用 `rhythmPreview.skinRevision` 通知页面重新读取。媒体导入请求可传 `redownload: true` 重新下载，只有新包导入成功才替换。
 
 ## DeepSeek 音乐资料 2.3.4
 

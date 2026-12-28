@@ -16,6 +16,8 @@ const templates = new Map([
     ['studio', 'studio'],
     ['cover-browser', 'cover-browser'],
     ['live-library', 'live-library'],
+    ['library-tools', 'library-tools'],
+    ['audio-workbench', 'audio-workbench'],
     ['playlist-service', 'playlist-service'],
     ['stream-library', 'stream-library'],
     ['stream-source', 'stream-source'],
@@ -156,7 +158,7 @@ async function init(directory, id, templateName, schema, options) {
         [join('content', 'echo-workshop.d.ts'), await readFile(sdkFile('starter/echo-workshop.d.ts'))],
         [join('content', 'panel-slots.mjs'), await readFile(sdkFile('lib/panel-slots.mjs'))],
         [join('content', 'LICENSE'), await readFile(sdkFile('LICENSE'))],
-        ['README.md', await readFile(sdkFile(['scene', 'studio', 'app', 'runtime', 'chronicle', 'dock'].includes(template) ? template + '/README.md' : 'starter/README.md'))],
+        ['README.md', await readFile(sdkFile(['scene', 'studio', 'app', 'runtime', 'chronicle', 'dock', 'library-tools', 'audio-workbench'].includes(template) ? template + '/README.md' : 'starter/README.md'))],
     ]);
     if (project) {
         const entry=join('content','plugin.mjs');
@@ -164,6 +166,10 @@ async function init(directory, id, templateName, schema, options) {
         files.set(entry,"import { mountStudio } from './studio.mjs';\n"+
             'const project = '+JSON.stringify(project,null,2)+';\nexport const activate = ctx => mountStudio(ctx, project);\n');
         files.set('README.md', '# '+manifest.title+'\n\n本作品由场景工作室生成。安装后打开插件页，即可挂载顶部横条、悬浮窗或播放栏，也可以从歌词样式启用。\n');
+    }
+    if (template === 'library-tools' || template === 'audio-workbench') {
+        const entry = join('content', 'plugin.mjs');
+        files.set(entry, files.get(entry).toString().replaceAll('../starter/echo-workshop.js', './echo-workshop.js'));
     }
     if (template === 'app') {
         for (const name of ['application.mjs', 'transport.mjs']) {

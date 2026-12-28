@@ -182,6 +182,7 @@ async fn watch_workspace(client: &Client) -> io::Result<()> {
     let mut updates = client.workspace_subscribe_updates().await?;
     loop {
         let value = match updates.next_update().await? {
+            WorkspaceUpdate::Quit => return Ok(()),
             WorkspaceUpdate::Snapshot(value) => json!({ "type": "snapshot", "value": value }),
             WorkspaceUpdate::Progress { position_ms } => {
                 json!({ "type": "progress", "position_ms": position_ms })

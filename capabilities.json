@@ -139,11 +139,16 @@
     "pages.lyricsFrameBackdrop",
     "pages.mvOverlay",
     "pages.mvOverlayGrid",
+    "pages.mvOverlay.transparent",
+    "pages.mvOverlay.data",
+    "pages.mvOverlay.controls",
+    "pages.mvOverlay.avoid",
     "pages.liveSpectrum",
     "themes.native",
     "pages.wgsl",
     "pages.vst3Inventory",
     "sources.catalog",
+    "sources.localMatch",
     "sources.session",
     "sources.stream",
     "sources.detail",
@@ -167,6 +172,7 @@
     "playerBar.lyricsLayout.time",
     "playerBar.lyricsLayout.expandableVolume",
     "playerBar.lyricsLayout.coverPalette",
+    "pages.sidebarIconPath",
     "pages.liveFields",
     "pages.searchField",
     "pages.sharedHeaderFields",
@@ -177,8 +183,19 @@
     "pages.scrolledHeader",
     "pages.footer",
     "pages.popover",
+    "pages.menuPopover",
+    "pages.popoverDismiss",
+    "pages.popoverDialog",
+    "pages.popoverAnchor",
+    "pages.disclosure",
+    "pages.rowContextMenuButton",
+    "pages.rowPrimaryOnClick",
+    "pages.gridWindow.scrollKey",
+    "pages.gridWindow.scrollToIndex",
+    "pages.glyph.locate",
     "pages.gridMore",
     "pages.gridWindow",
+    "pages.gridWindow.columns",
     "pages.fullRow",
     "pages.pageLink",
     "pages.trackActivation",
@@ -188,6 +205,7 @@
     "pages.hoverActionAppearance",
     "pages.playingIndicator",
     "pages.retainImages",
+    "pages.retainOnReturn",
     "pages.rangeRail",
     "pages.rangeRail.playbackSequence",
     "pages.lyricsStage.followLayer",
@@ -195,6 +213,11 @@
     "pages.rangeKeyboardStep",
     "pages.keyedTransition",
     "pages.enterTransition",
+    "pages.enterTransition.revision",
+    "pages.gridWindow.animateChanges",
+    "pages.backdrop",
+    "pages.minLayoutWidth",
+    "pages.hoverLift",
     "pages.animatedTransform",
     "pages.progress",
     "pages.progressStyles",
@@ -202,14 +225,92 @@
   ],
   "commands": [
     "host.describe",
+    "host.environment",
+    "library.trackReviews",
+    "library.setTrackRatings",
+    "library.setTrackNote",
+    "library.inbox",
+    "library.archiveInbox",
+    "library.notes",
+    "library.changes",
+    "library.versionGroups",
+    "library.tags.colors",
+    "library.tags.setColor",
+    "library.tags.addTracks",
+    "library.playlistDuplicates",
+    "library.playlistRevisions",
+    "library.comparePlaylists",
+    "library.pinPlaylist",
+    "library.reorderPlaylistItems",
+    "library.shufflePlaylist",
+    "history.search",
+    "history.streak",
+    "history.clock",
+    "history.preferences",
+    "history.tracks",
+    "history.playSelection",
+    "history.replay",
+    "queue.replaceWithHistory",
+    "home.resume",
+    "library.collectionResume",
+    "queue.replaceWithSample",
+    "library.folderSettings",
+    "library.folderHealth",
+    "library.lastScan",
+    "library.getFolderWatch",
+    "library.backupStatus",
+    "library.playlistBackups",
+    "library.albumGrouping",
+    "library.artistCreditRules",
+    "metadata.reload",
+    "library.getScanLoudness",
+    "library.issues",
+    "library.reviewIssue",
+    "audio.output.getProcessing",
+    "audio.output.setProcessing",
+    "audio.output.setSrcRate",
+    "audio.dsp.getEqualizer",
+    "audio.dsp.editEqualizer",
+    "audio.dsp.getControls",
+    "audio.dsp.setControl",
+    "audio.dsp.scenes",
+    "audio.dsp.applyScene",
+    "audio.dsp.getDynamics",
+    "audio.getVocalSeparation",
+    "audio.stopVocalSeparation",
+    "audio.getLevels",
+    "audio.output.history",
     "sources.list",
     "sources.search",
     "sources.browse",
+    "sources.detail",
+    "sources.albumShelf",
+    "sources.getTrackLike",
     "commands.core.list",
     "commands.core.invoke",
     "commands.list",
     "commands.invoke",
     "media.current",
+    "media.getBroadcast",
+    "podcasts.directories",
+    "podcasts.search",
+    "podcasts.list",
+    "podcasts.get",
+    "podcasts.subscribe",
+    "podcasts.refresh",
+    "podcasts.episodes",
+    "podcasts.latest",
+    "podcasts.episode",
+    "podcasts.next",
+    "podcasts.markPlayed",
+    "podcasts.play",
+    "radio.list",
+    "radio.get",
+    "radio.add",
+    "radio.edit",
+    "radio.play",
+    "radio.search",
+    "radio.history",
     "lyrics.providers",
     "lyrics.search",
     "lyrics.applyProvider",
@@ -225,6 +326,14 @@
     "library.listeningMix",
     "library.searchLyricLines",
     "library.query",
+    "library.search",
+    "library.searchNavigation",
+    "library.searchFolders",
+    "library.folderSummary",
+    "library.songProfile",
+    "library.randomTrack",
+    "library.playQuery",
+    "library.queueQuery",
     "library.enrichment.scan",
     "library.enrichment.fillTags",
     "network.request",
@@ -235,6 +344,14 @@
     "library.albumForTrack",
     "library.relatedAlbums",
     "library.albumVersions",
+    "library.editAlbumVersions",
+    "library.compareAlbums",
+    "library.albumTags",
+    "library.editAlbumTag",
+    "library.hiddenContent",
+    "library.setTracksHidden",
+    "library.setAlbumHidden",
+    "library.setTracksVocal",
     "library.similarLocalTracks",
     "library.artist",
     "library.artistByName",
@@ -248,6 +365,7 @@
     "library.trackVersions",
     "library.editTrackVersions",
     "library.linkedTracks",
+    "library.editLinkedTracks",
     "library.albumTracks",
     "library.artistTracks",
     "library.artistAlbums",
@@ -273,6 +391,15 @@
     "library.playlistRecovery",
     "library.playlistItems",
     "library.playlistSummary",
+    "library.inspectPlaylist",
+    "library.matchPlaylist",
+    "library.repairPlaylist",
+    "library.setPlaylistSort",
+    "library.migratePlaylist",
+    "library.previewTextPlaylist",
+    "library.textRecordings",
+    "library.createTextPlaylist",
+    "queue.createPlaylist",
     "library.playlistSummaries",
     "library.findTrackInPlaylists",
     "library.appendPlaylistTracks",
@@ -294,7 +421,9 @@
     "library.trackFavoriteStates",
     "library.setArtistFavorite",
     "history.list",
+    "history.rank",
     "history.review",
+    "history.week",
     "library.tags.list",
     "library.tags.items",
     "library.tags.mixedItems",
@@ -304,10 +433,34 @@
     "library.smart.previewSummary",
     "library.smart.save",
     "library.smart.freeze",
+    "playback.publishExternal",
     "playback.get",
     "playback.getClock",
     "playback.getTransport",
     "playback.seekTrack",
+    "playback.controlTrack",
+    "playback.adjustVolume",
+    "playback.getStopPlan",
+    "playback.getPreferences",
+    "playback.getBehavior",
+    "playback.setBehavior",
+    "playback.getRhythm",
+    "playback.setRhythm",
+    "playback.getVolume",
+    "playback.setSoftwareVolume",
+    "playback.setVolumePreference",
+    "playback.getHighlights",
+    "playback.getTransition",
+    "playback.getSmartRadio",
+    "playback.setRadioRules",
+    "playback.radioFeedback",
+    "playback.reduceRadioFrequency",
+    "library.getPlaybackBan",
+    "library.setPlaybackBan",
+    "playback.setPreference",
+    "playback.getPlaylistRule",
+    "playback.setPlaylistRule",
+    "playback.setStopPlan",
     "playback.getMusicMetadata",
     "playback.getCurrentTrack",
     "playback.getRate",
@@ -333,6 +486,9 @@
     "audio.visualization.close",
     "audio.vst3.getStatus",
     "audio.dsp.getGraph",
+    "audio.dsp.listModules",
+    "audio.dsp.getModule",
+    "audio.dsp.setModule",
     "audio.dsp.applyGraph",
     "audio.dsp.getRackOrder",
     "audio.dsp.setRackOrder",
@@ -342,20 +498,42 @@
     "audio.output.listDevices",
     "audio.output.setOutput",
     "audio.output.setComputeBackend",
+    "audio.output.getVolumePolicy",
+    "audio.output.setVolumePolicy",
+    "audio.output.setDefaultDeviceFallback",
     "artwork.track",
     "artwork.album",
+    "artwork.playlist",
     "artwork.artist",
     "artwork.current",
     "artwork.getPalette",
+    "artwork.paletteFor",
+    "metadata.read",
+    "metadata.pictures",
+    "metadata.preview",
+    "metadata.providers",
+    "metadata.search",
+    "covers.providers",
+    "covers.search",
     "artwork.previewUrl",
     "queue.search",
     "queue.playAt",
+    "queue.toggleStop",
+    "queue.selection",
     "queue.saved.list",
     "queue.saved.save",
     "queue.saved.restore",
+    "queue.saved.resume",
     "queue.saved.remove",
     "queue.saved.undoRemove",
     "queue.get",
+    "queue.getState",
+    "queue.getStats",
+    "queue.getLastEdit",
+    "queue.getUpcoming",
+    "queue.recommendationContext",
+    "queue.prepareNext",
+    "queue.cancelPrepared",
     "queue.getWindow",
     "queue.editItem",
     "queue.playItem",
@@ -375,13 +553,63 @@
     "lyrics.clearOverride",
     "sleepTimer.getStatus",
     "sleepTimer.start",
+    "sleepTimer.afterTrack",
     "sleepTimer.cancel",
     "queue.submit",
+    "queue.insertAt",
+    "queue.insertFirst",
+    "queue.playFrom",
+    "queue.playInterlude",
     "credentials.get",
     "credentials.set",
     "credentials.remove",
     "files.importJson",
     "files.exportJson",
+    "files.exportCsv",
+    "files.importAudio",
+    "files.pickPath",
+    "files.importText",
+    "files.exportText",
+    "ui.openSourceLink",
+    "ui.copyText",
+    "ui.notify",
+    "ui.confirm",
+    "workspace.navigate",
+    "metadata.write",
+    "metadata.undo",
+    "files.importPlaylist",
+    "files.exportPlaylist",
+    "files.exportLikedTracks",
+    "files.addPlaylistAudio",
+    "files.setPlaylistCover",
+    "podcasts.unsubscribe",
+    "radio.remove",
+    "files.importStations",
+    "files.exportStations",
+    "library.deduplicatePlaylist",
+    "library.restorePlaylistRevision",
+    "library.tags.merge",
+    "library.backup",
+    "library.setAutomaticBackup",
+    "library.setPlaylistBackup",
+    "library.setFolderWatch",
+    "library.setScanLoudness",
+    "files.importFolder",
+    "library.rescanFolder",
+    "files.exportHistory",
+    "history.maintain",
+    "library.checkIssues",
+    "files.exportFolderLyrics",
+    "files.exportPortablePlaylist",
+    "audio.output.resetEngine",
+    "audio.dsp.saveScene",
+    "audio.dsp.deleteScene",
+    "audio.startVocalSeparation",
+    "audio.workbench.exportTracks",
+    "audio.workbench.inspect",
+    "audio.workbench.exportReport",
+    "audio.workbench.openCue",
+    "audio.workbench.splitCue",
     "storage.records.get",
     "storage.records.set",
     "storage.records.list",
@@ -391,7 +619,16 @@
     "storage.cache.remove",
     "sources.playCollection",
     "sources.cancelCollection",
-    "sources.collectionStatus"
+    "sources.collectionStatus",
+    "audio.workbench.formats",
+    "audio.workbench.analyze",
+    "audio.workbench.list",
+    "audio.workbench.get",
+    "audio.workbench.read",
+    "audio.workbench.cancel",
+    "audio.workbench.release",
+    "mv.getPlayback",
+    "mv.setOverlayData"
   ],
   "events": [
     "playback.changed",
@@ -408,14 +645,44 @@
     "playback.clock",
     "artwork.paletteChanged",
     "playback.transportChanged",
-    "artwork.currentChanged"
+    "artwork.currentChanged",
+    "library.playlistsChanged",
+    "playback.speedChanged",
+    "playback.segmentLoopChanged",
+    "playback.stopPlanChanged",
+    "playback.preferencesChanged",
+    "lyrics.providersChanged",
+    "metadata.providersChanged",
+    "covers.providersChanged",
+    "sources.changed",
+    "commands.changed",
+    "podcasts.directoriesChanged",
+    "podcasts.changed",
+    "radio.changed",
+    "media.broadcastChanged",
+    "playback.behaviorChanged",
+    "playback.rhythmChanged",
+    "playback.volumeChanged",
+    "playback.highlightsChanged",
+    "playback.transitionChanged",
+    "playback.smartRadioChanged",
+    "host.policyChanged",
+    "history.changed",
+    "library.watchChanged",
+    "audio.levels",
+    "audio.output.processingChanged",
+    "audio.dsp.changed",
+    "audio.workbench.changed"
   ],
   "maxQueueItems": 1000,
   "queueCapacity": 1024,
   "maxNetworkRequests": 16,
+  "maxSourcePageSize": 24,
+  "maxCollectionPlaybackPages": 4167,
   "original": {
     "apiVersion": 2,
     "pageFeatures": [
+      "pages.sidebarIconPath",
       "pages.liveFields",
       "pages.searchField",
       "pages.sharedHeaderFields",
@@ -426,8 +693,19 @@
       "pages.scrolledHeader",
       "pages.footer",
       "pages.popover",
+      "pages.menuPopover",
+      "pages.popoverDismiss",
+      "pages.popoverDialog",
+      "pages.popoverAnchor",
+      "pages.disclosure",
+      "pages.rowContextMenuButton",
+      "pages.rowPrimaryOnClick",
+      "pages.gridWindow.scrollKey",
+      "pages.gridWindow.scrollToIndex",
+      "pages.glyph.locate",
       "pages.gridMore",
       "pages.gridWindow",
+      "pages.gridWindow.columns",
       "pages.fullRow",
       "pages.pageLink",
       "pages.trackActivation",
@@ -437,6 +715,7 @@
       "pages.hoverActionAppearance",
       "pages.playingIndicator",
       "pages.retainImages",
+      "pages.retainOnReturn",
       "pages.rangeRail",
       "pages.rangeRail.playbackSequence",
       "pages.lyricsStage.followLayer",
@@ -444,6 +723,11 @@
       "pages.rangeKeyboardStep",
       "pages.keyedTransition",
       "pages.enterTransition",
+      "pages.enterTransition.revision",
+      "pages.gridWindow.animateChanges",
+      "pages.backdrop",
+      "pages.minLayoutWidth",
+      "pages.hoverLift",
       "pages.animatedTransform",
       "pages.progress",
       "pages.progressStyles",
@@ -471,6 +755,7 @@
       "lyrics:provide",
       "lyrics:read",
       "lyrics:write",
+      "metadata:read",
       "network:request",
       "playback:control",
       "playback:read",
@@ -493,9 +778,53 @@
       "trustedSource": 64
     },
     "actionPermissions": {
+      "agent:run": [
+        "agent:runtime"
+      ],
+      "artwork:album": [
+        "library:read"
+      ],
+      "artwork:artist": [
+        "library:read"
+      ],
+      "artwork:current": [
+        "playback:read"
+      ],
+      "artwork:getPalette": [
+        "playback:read"
+      ],
+      "artwork:paletteFor": [
+        "library:read"
+      ],
+      "artwork:playlist": [
+        "library:read"
+      ],
+      "artwork:track": [
+        "library:read"
+      ],
+      "artwork:watchPalette": [
+        "playback:read"
+      ],
       "audio:dsp:applyGraph": [
         "audio:dsp-read",
         "audio:dsp-graph-write"
+      ],
+      "audio:dsp:applyScene": [
+        "audio:dsp-read",
+        "audio:dsp-write"
+      ],
+      "audio:dsp:editEqualizer": [
+        "audio:dsp-read",
+        "audio:dsp-write"
+      ],
+      "audio:dsp:getControls": [
+        "audio:dsp-read"
+      ],
+      "audio:dsp:getDynamics": [
+        "audio:dsp-read"
+      ],
+      "audio:dsp:getEqualizer": [
+        "audio:dsp-read"
       ],
       "audio:dsp:getGraph": [
         "audio:dsp-read"
@@ -509,19 +838,38 @@
       "audio:dsp:listModules": [
         "audio:dsp-read"
       ],
+      "audio:dsp:scenes": [
+        "audio:dsp-read"
+      ],
+      "audio:dsp:setControl": [
+        "audio:dsp-read",
+        "audio:dsp-write"
+      ],
       "audio:dsp:setModule": [
         "audio:dsp-write"
       ],
       "audio:dsp:setRackOrder": [
         "audio:dsp-write"
       ],
+      "audio:getLevels": [
+        "audio:spectrum"
+      ],
       "audio:getSpectrum": [
         "audio:spectrum"
+      ],
+      "audio:getVocalSeparation": [
+        "playback:read"
+      ],
+      "audio:output:getProcessing": [
+        "audio:output-read"
       ],
       "audio:output:getSignalPath": [
         "audio:output-read"
       ],
       "audio:output:getStatus": [
+        "audio:output-read"
+      ],
+      "audio:output:history": [
         "audio:output-read"
       ],
       "audio:output:listDevices": [
@@ -536,14 +884,64 @@
       "audio:output:setOutput": [
         "audio:output-write"
       ],
+      "audio:output:setProcessing": [
+        "audio:output-read",
+        "audio:output-write"
+      ],
+      "audio:output:setSrcRate": [
+        "audio:output-read",
+        "audio:output-write"
+      ],
+      "audio:stopVocalSeparation": [
+        "playback:control"
+      ],
       "commands.invoke": [
         "system:full"
       ],
       "commands.list": [
         "system:full"
       ],
+      "covers:providers:list": [
+        "covers:read"
+      ],
       "files:export": [
         "fs:export"
+      ],
+      "files:exportPoster": [
+        "fs:export"
+      ],
+      "history:clock": [
+        "home:read"
+      ],
+      "history:list": [
+        "home:read"
+      ],
+      "history:playSelection": [
+        "home:read",
+        "library:read",
+        "queue:control"
+      ],
+      "history:preferences": [
+        "home:read"
+      ],
+      "history:rank": [
+        "home:read"
+      ],
+      "history:review": [
+        "home:read"
+      ],
+      "history:search": [
+        "home:read"
+      ],
+      "history:streak": [
+        "home:read"
+      ],
+      "history:tracks": [
+        "home:read",
+        "library:read"
+      ],
+      "history:week": [
+        "home:read"
       ],
       "home:activity": [
         "home:read"
@@ -558,6 +956,9 @@
       "home:getHistory": [
         "home:read"
       ],
+      "home:getHistorySummary": [
+        "home:read"
+      ],
       "home:getStats": [
         "home:read"
       ],
@@ -568,6 +969,11 @@
       "home:recommendations": [
         "home:read",
         "library:read"
+      ],
+      "home:resume": [
+        "home:read",
+        "library:read",
+        "queue:control"
       ],
       "home:sample": [
         "home:read",
@@ -581,12 +987,62 @@
         "home:read",
         "library:read"
       ],
+      "host:environment": [
+        "playback:read"
+      ],
       "host:getCapabilities": [],
       "host:getFeatureAvailability": [],
       "library:addTracksToPlaylist": [
         "library:control"
       ],
+      "library:albumDetails": [
+        "library:read"
+      ],
+      "library:albumGrouping": [
+        "library:read"
+      ],
+      "library:albumTags": [
+        "library:read"
+      ],
+      "library:appendPlaylistTracks": [
+        "library:control"
+      ],
+      "library:archiveInbox": [
+        "library:personal-write"
+      ],
+      "library:artistCreditRules": [
+        "library:read"
+      ],
+      "library:backupStatus": [
+        "library:read"
+      ],
+      "library:changes": [
+        "library:read",
+        "library:path"
+      ],
+      "library:collectionResume": [
+        "home:read",
+        "library:read"
+      ],
+      "library:compareAlbums": [
+        "library:read"
+      ],
+      "library:comparePlaylists": [
+        "library:read"
+      ],
       "library:createPlaylist": [
+        "library:control"
+      ],
+      "library:createTextPlaylist": [
+        "library:control"
+      ],
+      "library:editAlbumTag": [
+        "library:personal-write"
+      ],
+      "library:editAlbumVersions": [
+        "library:control"
+      ],
+      "library:editLinkedTracks": [
         "library:control"
       ],
       "library:favorites:getAlbumStates": [
@@ -604,11 +1060,26 @@
       "library:favorites:setTrack": [
         "library:control"
       ],
+      "library:findTrackInPlaylists": [
+        "library:read"
+      ],
       "library:folderChildren": [
         "library:read",
         "library:path"
       ],
+      "library:folderHealth": [
+        "library:read",
+        "library:path"
+      ],
       "library:folderRoots": [
+        "library:read",
+        "library:path"
+      ],
+      "library:folderSettings": [
+        "library:read",
+        "library:path"
+      ],
+      "library:folderSummary": [
         "library:read",
         "library:path"
       ],
@@ -639,6 +1110,10 @@
       "library:getArtists": [
         "library:read"
       ],
+      "library:getFolderWatch": [
+        "library:read",
+        "library:path"
+      ],
       "library:getGenre": [
         "library:read"
       ],
@@ -660,10 +1135,16 @@
       "library:getLinkedTracks": [
         "library:read"
       ],
+      "library:getPlaybackBan": [
+        "library:read"
+      ],
       "library:getPlaylistItems": [
         "library:read"
       ],
       "library:getPlaylists": [
+        "library:read"
+      ],
+      "library:getScanLoudness": [
         "library:read"
       ],
       "library:getSummary": [
@@ -681,8 +1162,58 @@
       "library:getTracksByIds": [
         "library:read"
       ],
+      "library:hiddenContent": [
+        "library:read"
+      ],
+      "library:inbox": [
+        "library:read"
+      ],
+      "library:inspectPlaylist": [
+        "library:read"
+      ],
+      "library:issues": [
+        "library:read"
+      ],
+      "library:lastScan": [
+        "library:read",
+        "library:path"
+      ],
       "library:listeningMix": [
         "home:read",
+        "library:read"
+      ],
+      "library:lookupCharts": [
+        "library:read"
+      ],
+      "library:matchPlaylist": [
+        "library:control"
+      ],
+      "library:migratePlaylist": [
+        "library:control"
+      ],
+      "library:notes": [
+        "library:read"
+      ],
+      "library:pinPlaylist": [
+        "library:control"
+      ],
+      "library:playQuery": [
+        "library:read",
+        "queue:control"
+      ],
+      "library:playlistBackups": [
+        "library:read"
+      ],
+      "library:playlistDuplicates": [
+        "library:read"
+      ],
+      "library:playlistRevisions": [
+        "library:read"
+      ],
+      "library:playlistSummaries": [
+        "library:read"
+      ],
+      "library:playlistSummary": [
         "library:read"
       ],
       "library:playlists:createSmart": [
@@ -712,26 +1243,93 @@
       "library:playlists:updateRules": [
         "library:control"
       ],
+      "library:previewTextPlaylist": [
+        "library:read"
+      ],
       "library:removePlaylistItems": [
         "library:control"
+      ],
+      "library:reorderPlaylistItems": [
+        "library:control"
+      ],
+      "library:repairPlaylist": [
+        "library:control"
+      ],
+      "library:reviewIssue": [
+        "library:personal-write"
+      ],
+      "library:search": [
+        "library:read"
+      ],
+      "library:searchCharts": [
+        "library:read"
+      ],
+      "library:searchFolders": [
+        "library:read",
+        "library:path"
       ],
       "library:searchLyricLines": [
         "library:read",
         "lyrics:read"
       ],
+      "library:searchNavigation": [
+        "library:read",
+        "library:path"
+      ],
       "library:searchTracks": [
         "library:read"
       ],
+      "library:setAlbumHidden": [
+        "library:personal-write"
+      ],
       "library:setAlbumRating": [
+        "library:personal-write"
+      ],
+      "library:setPlaybackBan": [
+        "library:personal-write"
+      ],
+      "library:setPlaylistSort": [
+        "library:control"
+      ],
+      "library:setTrackNote": [
+        "library:personal-write"
+      ],
+      "library:setTrackRatings": [
+        "library:personal-write"
+      ],
+      "library:setTracksHidden": [
+        "library:personal-write"
+      ],
+      "library:setTracksVocal": [
+        "library:personal-write"
+      ],
+      "library:shufflePlaylist": [
+        "library:read",
+        "queue:control"
+      ],
+      "library:songProfile": [
+        "home:read",
+        "library:read"
+      ],
+      "library:tags:addTracks": [
         "library:personal-write"
       ],
       "library:tags:change": [
         "library:personal-write"
       ],
+      "library:tags:colors": [
+        "library:read"
+      ],
       "library:tags:getItems": [
         "library:read"
       ],
       "library:tags:list": [
+        "library:read"
+      ],
+      "library:tags:setColor": [
+        "library:personal-write"
+      ],
+      "library:textRecordings": [
         "library:read"
       ],
       "library:toggleAlbumLiked": [
@@ -740,8 +1338,20 @@
       "library:toggleTrackLiked": [
         "library:control"
       ],
+      "library:trackFavoriteStates": [
+        "library:read"
+      ],
+      "library:trackReviews": [
+        "library:read"
+      ],
+      "library:trackSkipStats": [
+        "library:read"
+      ],
       "library:updatePlaylist": [
         "library:control"
+      ],
+      "library:versionGroups": [
+        "library:read"
       ],
       "lyrics:applyCustom": [
         "lyrics:write"
@@ -755,13 +1365,28 @@
       "lyrics:editCurrent": [
         "lyrics:write"
       ],
+      "lyrics:fillMissing": [
+        "lyrics:write"
+      ],
       "lyrics:get": [
+        "lyrics:read"
+      ],
+      "lyrics:getCurrent": [
+        "lyrics:read"
+      ],
+      "lyrics:inspectCompletion": [
+        "lyrics:read"
+      ],
+      "lyrics:listProviders": [
         "lyrics:read"
       ],
       "lyrics:markInstrumental": [
         "lyrics:write"
       ],
       "lyrics:providers": [
+        "lyrics:read"
+      ],
+      "lyrics:providers:list": [
         "lyrics:read"
       ],
       "lyrics:search": [
@@ -774,7 +1399,13 @@
       "lyrics:setOffset": [
         "lyrics:write"
       ],
+      "lyrics:upgradeWordTiming": [
+        "lyrics:write"
+      ],
       "media:current": [
+        "playback:read"
+      ],
+      "media:getBroadcast": [
         "playback:read"
       ],
       "mediaImport.cancel": [
@@ -802,19 +1433,77 @@
         "network:request",
         "fs:plugin"
       ],
+      "metadata:providers:list": [
+        "metadata:read"
+      ],
+      "metadata:reload": [
+        "library:control"
+      ],
       "network:cancel": [
         "network:request"
       ],
       "network:get": [
         "network:request"
       ],
+      "network:request": [
+        "network:request"
+      ],
+      "playback:controlTrack": [
+        "playback:control"
+      ],
       "playback:cycleRepeat": [
         "playback:control"
+      ],
+      "playback:editSegmentLoop": [
+        "playback:control"
+      ],
+      "playback:editSkips": [
+        "playback:control",
+        "library:personal-write"
+      ],
+      "playback:getBehavior": [
+        "playback:read"
+      ],
+      "playback:getClock": [
+        "playback:read"
+      ],
+      "playback:getHighlights": [
+        "playback:read"
+      ],
+      "playback:getPlaylistRule": [
+        "playback:read"
+      ],
+      "playback:getPreferences": [
+        "playback:read"
       ],
       "playback:getRate": [
         "playback:read"
       ],
+      "playback:getRhythm": [
+        "playback:read"
+      ],
+      "playback:getSegmentLoop": [
+        "playback:read"
+      ],
+      "playback:getSmartRadio": [
+        "playback:read"
+      ],
+      "playback:getSpeed": [
+        "playback:read"
+      ],
       "playback:getStatus": [
+        "playback:read"
+      ],
+      "playback:getStopPlan": [
+        "playback:read"
+      ],
+      "playback:getTransition": [
+        "playback:read"
+      ],
+      "playback:getTransport": [
+        "playback:read"
+      ],
+      "playback:getVolume": [
         "playback:read"
       ],
       "playback:next": [
@@ -829,8 +1518,35 @@
       "playback:previous": [
         "playback:control"
       ],
+      "playback:radioFeedback": [
+        "playback:control",
+        "library:personal-write"
+      ],
+      "playback:reduceRadioFrequency": [
+        "playback:control",
+        "library:personal-write"
+      ],
       "playback:seek": [
         "playback:control"
+      ],
+      "playback:seekTrack": [
+        "playback:control"
+      ],
+      "playback:setBehavior": [
+        "playback:control",
+        "library:personal-write"
+      ],
+      "playback:setPlaylistRule": [
+        "playback:control",
+        "library:personal-write"
+      ],
+      "playback:setPreference": [
+        "playback:control",
+        "library:personal-write"
+      ],
+      "playback:setRadioRules": [
+        "playback:control",
+        "library:personal-write"
       ],
       "playback:setRate": [
         "playback:control"
@@ -838,17 +1554,58 @@
       "playback:setRepeat": [
         "playback:control"
       ],
+      "playback:setRhythm": [
+        "playback:control",
+        "library:personal-write"
+      ],
       "playback:setShuffle": [
+        "playback:control"
+      ],
+      "playback:setSoftwareVolume": [
+        "playback:control"
+      ],
+      "playback:setSpeed": [
+        "playback:control"
+      ],
+      "playback:setStopPlan": [
         "playback:control"
       ],
       "playback:setVolume": [
         "playback:control"
       ],
+      "playback:setVolumePreference": [
+        "playback:control",
+        "library:personal-write"
+      ],
       "playback:stop": [
+        "playback:control"
+      ],
+      "playback:toggle": [
         "playback:control"
       ],
       "playback:toggleShuffle": [
         "playback:control"
+      ],
+      "podcasts:episode": [
+        "library:read"
+      ],
+      "podcasts:episodes": [
+        "library:read"
+      ],
+      "podcasts:get": [
+        "library:read"
+      ],
+      "podcasts:latest": [
+        "library:read"
+      ],
+      "podcasts:list": [
+        "library:read"
+      ],
+      "podcasts:markPlayed": [
+        "library:personal-write"
+      ],
+      "podcasts:next": [
+        "library:read"
       ],
       "presence:steam:clearTemporaryStatus": [
         "presence:control"
@@ -871,7 +1628,19 @@
       "queue:get": [
         "queue:read"
       ],
+      "queue:getLastEdit": [
+        "queue:read"
+      ],
       "queue:getPage": [
+        "queue:read"
+      ],
+      "queue:getState": [
+        "queue:read"
+      ],
+      "queue:getStats": [
+        "queue:read"
+      ],
+      "queue:getUpcoming": [
         "queue:read"
       ],
       "queue:moveItem": [
@@ -910,6 +1679,33 @@
       "queue:reorder": [
         "queue:control"
       ],
+      "queue:replaceWithHistory": [
+        "home:read",
+        "library:read",
+        "queue:control"
+      ],
+      "queue:replaceWithSample": [
+        "library:read",
+        "queue:control"
+      ],
+      "queue:search": [
+        "queue:read"
+      ],
+      "queue:selection": [
+        "queue:control"
+      ],
+      "queue:submitTracks": [
+        "queue:control"
+      ],
+      "radio:get": [
+        "library:read"
+      ],
+      "radio:history": [
+        "library:read"
+      ],
+      "radio:list": [
+        "library:read"
+      ],
       "sandbox.destroy": [
         "system:full",
         "network:request"
@@ -917,6 +1713,15 @@
       "sandbox.evaluate": [
         "system:full",
         "network:request"
+      ],
+      "settings:get": [
+        "fs:plugin"
+      ],
+      "settings:set": [
+        "fs:plugin"
+      ],
+      "sleep-timer:afterTrack": [
+        "sleep-timer:control"
       ],
       "sleep-timer:cancel": [
         "sleep-timer:control"
@@ -1005,8 +1810,14 @@
       "trusted:invoke": [
         "system:full"
       ],
+      "ui:chooseRhythmSkin": [
+        "system:full",
+        "network:request",
+        "fs:plugin"
+      ],
       "ui:notify": [],
       "ui:openPanel": [],
+      "ui:openSourceLink": [],
       "web.cancelRequests": [
         "system:full",
         "network:request",
@@ -1072,6 +1883,84 @@
       ],
       "sleep-timer:tick": [
         "sleep-timer:control"
+      ],
+      "artwork:palette-changed": [
+        "playback:read"
+      ],
+      "lyrics:changed": [
+        "lyrics:read"
+      ],
+      "lyrics:providers-changed": [
+        "lyrics:read"
+      ],
+      "metadata:providers-changed": [
+        "metadata:read"
+      ],
+      "covers:providers-changed": [
+        "covers:read"
+      ],
+      "playback:speed-changed": [
+        "playback:read"
+      ],
+      "playback:segment-loop-changed": [
+        "playback:read"
+      ],
+      "playback:stop-plan-changed": [
+        "playback:read"
+      ],
+      "playback:preferences-changed": [
+        "playback:read"
+      ],
+      "playback:behavior-changed": [
+        "playback:read"
+      ],
+      "playback:rhythm-changed": [
+        "playback:read"
+      ],
+      "playback:volume-changed": [
+        "playback:read"
+      ],
+      "playback:highlights-changed": [
+        "playback:read"
+      ],
+      "playback:transition-changed": [
+        "playback:read"
+      ],
+      "playback:smart-radio-changed": [
+        "playback:read"
+      ],
+      "history:changed": [
+        "home:read"
+      ],
+      "library:watch-changed": [
+        "library:read"
+      ],
+      "audio:levels": [
+        "audio:spectrum"
+      ],
+      "audio:output:processing-changed": [
+        "audio:output-read"
+      ],
+      "audio:dsp:changed": [
+        "audio:dsp-read"
+      ],
+      "host:policy-changed": [
+        "playback:read"
+      ],
+      "media:broadcast-changed": [
+        "playback:read"
+      ],
+      "podcasts:changed": [
+        "library:read"
+      ],
+      "radio:changed": [
+        "library:read"
+      ],
+      "library:playlists-changed": [
+        "library:read"
+      ],
+      "settings:changed": [
+        "fs:plugin"
       ]
     },
     "packageLimits": {
@@ -1084,43 +1973,97 @@
       "trackContextMenus": 16
     },
     "hostActions": [
+      "artwork:album",
+      "artwork:artist",
+      "artwork:current",
+      "artwork:getPalette",
+      "artwork:paletteFor",
+      "artwork:playlist",
+      "artwork:track",
       "audio:dsp:applyGraph",
+      "audio:dsp:applyScene",
+      "audio:dsp:editEqualizer",
+      "audio:dsp:getControls",
+      "audio:dsp:getDynamics",
+      "audio:dsp:getEqualizer",
       "audio:dsp:getGraph",
       "audio:dsp:getModule",
       "audio:dsp:getRackOrder",
       "audio:dsp:listModules",
+      "audio:dsp:scenes",
+      "audio:dsp:setControl",
       "audio:dsp:setModule",
       "audio:dsp:setRackOrder",
+      "audio:getLevels",
       "audio:getSpectrum",
+      "audio:getVocalSeparation",
+      "audio:output:getProcessing",
       "audio:output:getSignalPath",
       "audio:output:getStatus",
+      "audio:output:history",
       "audio:output:listDevices",
       "audio:output:refreshDevices",
       "audio:output:setComputeBackend",
       "audio:output:setOutput",
+      "audio:output:setProcessing",
+      "audio:output:setSrcRate",
+      "audio:stopVocalSeparation",
       "commands.invoke",
       "commands.list",
+      "covers:providers:list",
+      "history:clock",
+      "history:list",
+      "history:playSelection",
+      "history:preferences",
+      "history:rank",
+      "history:review",
+      "history:search",
+      "history:streak",
+      "history:tracks",
+      "history:week",
       "home:activity",
       "home:daily",
       "home:excludeTrack",
       "home:getHistory",
+      "home:getHistorySummary",
       "home:getStats",
       "home:overview",
       "home:recommendations",
+      "home:resume",
       "home:sample",
       "home:sections",
       "home:year",
+      "host:environment",
       "host:getCapabilities",
       "host:getFeatureAvailability",
       "library:addTracksToPlaylist",
+      "library:albumDetails",
+      "library:albumGrouping",
+      "library:albumTags",
+      "library:appendPlaylistTracks",
+      "library:archiveInbox",
+      "library:artistCreditRules",
+      "library:backupStatus",
+      "library:changes",
+      "library:collectionResume",
+      "library:compareAlbums",
+      "library:comparePlaylists",
       "library:createPlaylist",
+      "library:createTextPlaylist",
+      "library:editAlbumTag",
+      "library:editAlbumVersions",
+      "library:editLinkedTracks",
       "library:favorites:getAlbumStates",
       "library:favorites:getAlbums",
       "library:favorites:moveTrack",
       "library:favorites:setAlbum",
       "library:favorites:setTrack",
+      "library:findTrackInPlaylists",
       "library:folderChildren",
+      "library:folderHealth",
       "library:folderRoots",
+      "library:folderSettings",
+      "library:folderSummary",
       "library:getAlbum",
       "library:getAlbumForTrack",
       "library:getAlbumTracks",
@@ -1130,6 +2073,7 @@
       "library:getArtistArtwork",
       "library:getArtistTracks",
       "library:getArtists",
+      "library:getFolderWatch",
       "library:getGenre",
       "library:getGenreAlbums",
       "library:getGenreTracks",
@@ -1137,14 +2081,32 @@
       "library:getLikedTrackIds",
       "library:getLikedTracks",
       "library:getLinkedTracks",
+      "library:getPlaybackBan",
       "library:getPlaylistItems",
       "library:getPlaylists",
+      "library:getScanLoudness",
       "library:getSummary",
       "library:getTrack",
       "library:getTrackVersions",
       "library:getTracks",
       "library:getTracksByIds",
+      "library:hiddenContent",
+      "library:inbox",
+      "library:inspectPlaylist",
+      "library:issues",
+      "library:lastScan",
       "library:listeningMix",
+      "library:lookupCharts",
+      "library:matchPlaylist",
+      "library:migratePlaylist",
+      "library:notes",
+      "library:pinPlaylist",
+      "library:playQuery",
+      "library:playlistBackups",
+      "library:playlistDuplicates",
+      "library:playlistRevisions",
+      "library:playlistSummaries",
+      "library:playlistSummary",
       "library:playlists:createSmart",
       "library:playlists:delete",
       "library:playlists:freeze",
@@ -1154,41 +2116,111 @@
       "library:playlists:moveItem",
       "library:playlists:previewRules",
       "library:playlists:updateRules",
+      "library:previewTextPlaylist",
       "library:removePlaylistItems",
+      "library:reorderPlaylistItems",
+      "library:repairPlaylist",
+      "library:reviewIssue",
+      "library:search",
+      "library:searchCharts",
+      "library:searchFolders",
       "library:searchLyricLines",
+      "library:searchNavigation",
       "library:searchTracks",
+      "library:setAlbumHidden",
       "library:setAlbumRating",
+      "library:setPlaybackBan",
+      "library:setPlaylistSort",
+      "library:setTrackNote",
+      "library:setTrackRatings",
+      "library:setTracksHidden",
+      "library:setTracksVocal",
+      "library:shufflePlaylist",
+      "library:songProfile",
+      "library:tags:addTracks",
       "library:tags:change",
+      "library:tags:colors",
       "library:tags:getItems",
       "library:tags:list",
+      "library:tags:setColor",
+      "library:textRecordings",
       "library:toggleAlbumLiked",
       "library:toggleTrackLiked",
+      "library:trackFavoriteStates",
+      "library:trackReviews",
+      "library:trackSkipStats",
       "library:updatePlaylist",
+      "library:versionGroups",
       "lyrics:applyCustom",
       "lyrics:applyProvider",
       "lyrics:clearCache",
       "lyrics:editCurrent",
+      "lyrics:fillMissing",
       "lyrics:get",
+      "lyrics:getCurrent",
+      "lyrics:inspectCompletion",
+      "lyrics:listProviders",
       "lyrics:markInstrumental",
       "lyrics:providers",
+      "lyrics:providers:list",
       "lyrics:search",
       "lyrics:setCurrentOffset",
       "lyrics:setOffset",
+      "lyrics:upgradeWordTiming",
       "media:current",
+      "media:getBroadcast",
+      "metadata:providers:list",
+      "metadata:reload",
+      "playback:controlTrack",
       "playback:cycleRepeat",
+      "playback:editSegmentLoop",
+      "playback:editSkips",
+      "playback:getBehavior",
+      "playback:getClock",
+      "playback:getHighlights",
+      "playback:getPlaylistRule",
+      "playback:getPreferences",
       "playback:getRate",
+      "playback:getRhythm",
+      "playback:getSegmentLoop",
+      "playback:getSmartRadio",
+      "playback:getSpeed",
       "playback:getStatus",
+      "playback:getStopPlan",
+      "playback:getTransition",
+      "playback:getTransport",
+      "playback:getVolume",
       "playback:next",
       "playback:pause",
       "playback:play",
       "playback:previous",
+      "playback:radioFeedback",
+      "playback:reduceRadioFrequency",
       "playback:seek",
+      "playback:seekTrack",
+      "playback:setBehavior",
+      "playback:setPlaylistRule",
+      "playback:setPreference",
+      "playback:setRadioRules",
       "playback:setRate",
       "playback:setRepeat",
+      "playback:setRhythm",
       "playback:setShuffle",
+      "playback:setSoftwareVolume",
+      "playback:setSpeed",
+      "playback:setStopPlan",
       "playback:setVolume",
+      "playback:setVolumePreference",
       "playback:stop",
+      "playback:toggle",
       "playback:toggleShuffle",
+      "podcasts:episode",
+      "podcasts:episodes",
+      "podcasts:get",
+      "podcasts:latest",
+      "podcasts:list",
+      "podcasts:markPlayed",
+      "podcasts:next",
       "presence:steam:clearTemporaryStatus",
       "presence:steam:getStatus",
       "presence:steam:setTemporaryStatus",
@@ -1196,7 +2228,11 @@
       "queue:clear",
       "queue:enqueueTrack",
       "queue:get",
+      "queue:getLastEdit",
       "queue:getPage",
+      "queue:getState",
+      "queue:getStats",
+      "queue:getUpcoming",
       "queue:moveItem",
       "queue:playAlbum",
       "queue:playArtist",
@@ -1209,6 +2245,15 @@
       "queue:recommendationContext",
       "queue:removeItem",
       "queue:reorder",
+      "queue:replaceWithHistory",
+      "queue:replaceWithSample",
+      "queue:search",
+      "queue:selection",
+      "queue:submitTracks",
+      "radio:get",
+      "radio:history",
+      "radio:list",
+      "sleep-timer:afterTrack",
       "sleep-timer:cancel",
       "sleep-timer:getStatus",
       "sleep-timer:start",
@@ -1231,7 +2276,10 @@
       "storage:records:set"
     ],
     "runnerActions": [
+      "agent:run",
+      "artwork:watchPalette",
       "files:export",
+      "files:exportPoster",
       "mediaImport.cancel",
       "mediaImport.chooseDirectory",
       "mediaImport.lookup",
@@ -1239,8 +2287,11 @@
       "mediaImport.state",
       "network:cancel",
       "network:get",
+      "network:request",
       "sandbox.destroy",
       "sandbox.evaluate",
+      "settings:get",
+      "settings:set",
       "sources.cancelCollection",
       "sources.collectionStatus",
       "sources.playCollection",
@@ -1250,8 +2301,10 @@
       "storage:remove",
       "storage:set",
       "trusted:invoke",
+      "ui:chooseRhythmSkin",
       "ui:notify",
       "ui:openPanel",
+      "ui:openSourceLink",
       "web.cancelRequests",
       "web.close",
       "web.configure",
@@ -1262,13 +2315,39 @@
       "web.state"
     ],
     "events": [
+      "artwork:palette-changed",
+      "audio:dsp:changed",
+      "audio:levels",
+      "audio:output:processing-changed",
       "audio:signal-path:changed",
       "audio:spectrum",
+      "covers:providers-changed",
+      "history:changed",
+      "host:policy-changed",
       "library:changed",
       "library:liked-changed",
+      "library:playlists-changed",
+      "library:watch-changed",
+      "lyrics:changed",
+      "lyrics:providers-changed",
+      "media:broadcast-changed",
+      "metadata:providers-changed",
+      "playback:behavior-changed",
       "playback:clock",
+      "playback:highlights-changed",
+      "playback:preferences-changed",
+      "playback:rhythm-changed",
+      "playback:segment-loop-changed",
+      "playback:smart-radio-changed",
+      "playback:speed-changed",
       "playback:status",
+      "playback:stop-plan-changed",
+      "playback:transition-changed",
+      "playback:volume-changed",
+      "podcasts:changed",
       "queue:changed",
+      "radio:changed",
+      "settings:changed",
       "sleep-timer:tick"
     ]
   }

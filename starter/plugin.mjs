@@ -6,7 +6,11 @@
 /** @param {WorkshopContext} context */
 export function activate(context) {
     console.info(`Activating ${context.pluginId}`);
-    context.pages.register('home', { title: 'My plugin' }, () => home(context));
+    context.pages.register('home', {
+        title: 'My plugin',
+        // Optional waveform. ECHO applies the sidebar color and stroke.
+        sidebarIconPath: 'M3 10V14M7.5 6V18M12 3V21M16.5 8V16M21 10V14',
+    }, () => home(context));
     context.commands.register('now-playing', { title: 'Now playing' }, async () => {
         const { title, artist } = await context.playback.get();
         return { title, artist };

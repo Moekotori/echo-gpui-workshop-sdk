@@ -11,6 +11,9 @@ pub enum WorkspaceRequest {
         paged: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deltas: bool,
+        /// Only a desktop that provides its own tray may replace the Core icon.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        desktop: bool,
     },
     Catalog {
         query: serde_json::Value,
@@ -28,6 +31,8 @@ pub enum WorkspaceRequest {
         page: u32,
         version: QueueVersion,
     },
+    /// Resolve a shared thumbnail on the owning Core. No media grants cross IPC.
+    QueueCover { version: QueueVersion, index: usize, track_id: String },
     WorkshopHost { app: String, method: String, input: serde_json::Value },
     WorkshopCommands { caller: String, action: workshop::Commands },
     WorkshopCatalog { action: workshop::Catalog, caller: String, input: serde_json::Value },
@@ -95,6 +100,7 @@ pub(crate) enum Operation {
     EditAlbum(Source, String, crate::AlbumEdit),
     MergeAlbums(String, String, crate::MergeCover, bool),
     MergeSelectedAlbums(crate::AlbumMergeRequest),
+    PreviewDeleteMusic(crate::DeleteTarget),
     DeleteMusic(crate::DeleteTarget),
     RefreshLibrary,
     FolderWall(String),
@@ -124,6 +130,8 @@ pub(crate) enum Operation {
     SetAlbumHidden(String, bool),
     HiddenContent(crate::HiddenKind, u32),
     FolderExtras(std::path::PathBuf),
+    HistoryAlternatives(crate::listening_history::AlternativeSearch),
+    EditionSummaries(Source, Vec<String>),
     CompareEditions(Source, [String; 2], u32),
     AlbumPanel(Source, String, crate::AlbumPanel),
     JapaneseSearch(Option<bool>),
@@ -179,6 +187,8 @@ pub(crate) enum Operation {
     SearchNavigation(Source, String),
     SearchLyrics(String),
     SearchLyricsPage(String, i64),
+    LyricsFolders,
+    LyricsIdentity(i64, String),
     SearchRelated(Source, String, Vec<crate::catalog::Entry>),
     ArtistByName(Source, String),
     ArtistArtworkIds(Source, String, String),
@@ -190,6 +200,7 @@ pub(crate) enum Operation {
     AlbumCounts(Box<crate::catalog::Query>, Vec<crate::catalog::Filter>),
     IndexAttachments(String, bool),
     CatalogFacets(Source, crate::catalog::Facet),
+    SearchFolderTree(Source, String),
     FolderSettings(Source),
     FolderHealth(folder_health::Query),
     Enrichment(echo_library::enrichment::Query),
@@ -208,11 +219,7 @@ pub(crate) enum Operation {
     },
     Home(Source),
     HomeActivity(Source),
-    HomeSections {
-        source: Source,
-        year: Option<u16>,
-        refresh: bool,
-    },
+    HomeSections(echo_library::HomeSectionsQuery),
     HomeDaily(Source),
     HomeYear(Source, u16),
     HomeSample(Source),
@@ -228,6 +235,7 @@ pub(crate) enum Operation {
     HistoryMaintainAll(bool),
     WidgetActivity(history::WidgetActivity),
     ArtistForRelease(Source, String, String),
+    Yearbook(u16),
 }
 ```
 
@@ -247,7 +255,10 @@ pub(crate) enum PlaylistTreeEdit {
 
 ```rust
 pub(crate) enum Operation {
+    VocalSeparation(Option<bool>),
     Devices,
+    NetworkDevices,
+    SelectNetworkDevice { id: Option<String> },
     SelectDevice { id: String },
     DeviceVolumePolicy { id: String, edit: VolumePolicyEdit },
     Update(OutputEdit),
@@ -261,6 +272,7 @@ pub(crate) enum Operation {
 ```rust
 pub(crate) enum OutputEdit {
     Replace(OutputSettings),
+    Processing(dsp::DspOutputField),
     SrcRate(Option<SrcRate>),
     ComputeBackend(ConversionStage, ConversionBackend),
     Route(output::RouteEdit),
@@ -293,6 +305,11 @@ pub enum Control {
         index: usize,
         cursor: crate::remote::QueueCursor,
     },
+    PlaySongbook {
+        items: Vec<Media>,
+        index: usize,
+        cursor: crate::workshop::SongbookCursor,
+    },
     PlayFrom {
         items: Vec<Media>,
         index: usize,
@@ -305,6 +322,8 @@ pub enum Control {
     PlayInQueue(Media),
     PlayInterlude(Media),
     PlayInterludeFrom { item: Media, position: f64 },
+    /// Queue copies in selection order and consume them without disturbing the source rows.
+    QueueInterludes { queue_id: u64, indices: Vec<usize> },
     InsertFirst(Vec<Media>),
     InsertAt { queue_id: u64, offset: usize, items: Vec<Media> },
     InsertBatch {
@@ -314,6 +333,7 @@ pub enum Control {
     Toggle,
     Pause,
     SetTrackPaused { instance: u64, paused: bool },
+    ToggleReverse { instance: u64 },
     RestartPlayingTrack { instance: u64 },
     AdvanceAfterRemoval { instance: u64 },
     DesktopSessionLock { locked: bool, instance: u64, revision: u64 },
@@ -384,6 +404,10 @@ pub enum Control {
     SaveQueue {
         queue_id: u64,
     },
+    ResumeQueueSnapshot {
+        queue_id: u64,
+        snapshot_id: u64,
+    },
     RestoreQueue {
         queue_id: u64,
         snapshot_id: u64,
@@ -418,9 +442,11 @@ pub enum Control {
     AdjustPlaybackRate(i16),
     CycleSegmentLoop,
     JumpHighlight { instance:u64 },
-    #[serde(skip)]
     EditRhythm(RhythmEdit),
     EditSegmentLoop { instance: u64, edit: SegmentLoopEdit },
+    ToggleQueueStop { queue_id: u64, index: usize },
+    SetStopPlan(Option<StopPlan>),
+    SetPlaylistRule(PlaylistRule),
     StartSleepTimer {
         minutes: u64,
         action: SleepAction,
@@ -432,6 +458,8 @@ pub enum Control {
         fade: bool,
     },
     CancelSleepTimer,
+    /// Play temporary copies now, preserving the original queue and its order.
+    PlayQueueSelection { queue_id: u64, indices: Vec<usize> },
 }
 ```
 
@@ -447,8 +475,16 @@ pub(crate) enum Operation {
     Remote(String, Option<EchoLinkRemoteAction>),
     Tracks(String, String, u32),
     PhonePlay(String, String),
-    PlayInterlude(String, String),
+    // The catalog cover is optional on the wire for older two-field requests.
+    PlayInterlude(
+        String,
+        String,
+        #[serde(default, skip_serializing_if = "Option::is_none")] Option<String>,
+    ),
     Page(String, crate::SharedLibraryQuery),
+    Facets(String, crate::catalog::Facet),
+    Locate(String, crate::SharedLibraryQuery, crate::SharedLookup),
+    EnqueueCollection(String, crate::SharedLibraryQuery, bool),
     Cover(String, String, u32),
     Play {
         device: String,
@@ -532,12 +568,19 @@ pub(crate) enum FolderMode {
 
 ```rust
 pub(crate) enum Operation {
+    Dsp(Box<super::dsp::Operation>),
+    // Timed lyrics, like artwork, can exceed the JSON frame limit.
+    Lyrics(Box<super::lyrics::Operation>),
+    CurrentArtwork(echo_protocol::PlaybackId),
+    CurrentStage(echo_protocol::PlaybackId),
     Album { album: String, track: String, patch: Arc<crate::AlbumTagPatch> },
     Read {
         source: Source,
         id: String,
     },
     Write {
+        #[serde(default)]
+        batch: Option<String>,
         source: Source,
         id: String,
         revision: TrackTagRevision,
@@ -553,6 +596,8 @@ pub(crate) enum Operation {
         source: Source,
         id: String,
     },
+    UndoSummary,
+    UndoBatch(String),
     WriteVersions,
     DiscardWrites(Vec<String>),
     Resolve {

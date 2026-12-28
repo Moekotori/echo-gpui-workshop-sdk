@@ -1,0 +1,27 @@
+{
+  "type": "echo-workshop-item",
+  "schemaVersion": 1,
+  "id": "community.audio-workbench",
+  "title": "音频工作台",
+  "version": "1.0.0",
+  "content": { "kind": "plugin-package" },
+  "gpui": {
+    "protocol": 1,
+    "entry": "plugin.mjs",
+    "lyricsViewPermissions": ["audio:canvas"],
+    "requires": {
+      "commands": [
+        "library.query", "library.folderRoots", "audio.dsp.scenes", "audio.workbench.formats", "audio.workbench.analyze",
+        "audio.workbench.list", "audio.workbench.get", "audio.workbench.read",
+        "audio.workbench.cancel", "audio.workbench.release", "audio.workbench.exportTracks",
+        "audio.workbench.openCue", "audio.workbench.splitCue", "audio.workbench.inspect",
+        "audio.workbench.exportReport"
+      ],
+      "features": [
+        "ui.components", "actions.native", "pages.layout", "pages.canvas",
+        "pages.fieldControls", "pages.fieldSubmit", "pages.progress", "pages.minLayoutWidth"
+      ],
+      "events": ["audio.workbench.changed", "library.changed"]
+    }
+  }
+}

@@ -117,23 +117,45 @@ impl Client {
     }
 
     pub async fn workspace_subscribe(&self) -> io::Result<WorkspaceSubscription> {
-        self.subscribe_workspace(false, false).await
+        self.subscribe_workspace(false, false, false).await
     }
 
     pub async fn workspace_subscribe_paged(&self) -> io::Result<WorkspaceSubscription> {
-        self.subscribe_workspace(true, false).await
+        self.subscribe_workspace(true, false, false).await
     }
 
     pub async fn workspace_subscribe_updates(&self) -> io::Result<WorkspaceSubscription> {
-        self.subscribe_workspace(true, true).await
+        self.subscribe_workspace(true, true, false).await
+    }
+
+    pub async fn desktop_workspace(&self) -> io::Result<WorkspaceSubscription> {
+        self.subscribe_workspace(true, true, true).await
     }
 
     pub async fn subscribe_signal_levels(&self) -> io::Result<SignalLevelsSubscription> {
         self.open(Operation::SubscribeSignalLevels).await.map(SignalLevelsSubscription)
     }
 
-    async fn subscribe_workspace(&self, paged: bool, deltas: bool) -> io::Result<WorkspaceSubscription> {
-        self.open(Operation::Workspace(WorkspaceRequest::Subscribe { paged, deltas }))
+    pub async fn listening_audio(
+        &self,
+        target: Target,
+    ) -> io::Result<impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + use<>> {
+        let mut stream = self.open_target(Operation::ListeningAudio, Some(target)).await?;
+        match deadline(response(&mut stream)).await? {
+            Response::ListeningAudioReady => Ok(stream),
+            _ => Err(invalid_response()),
+        }
+    }
+
+    pub async fn playback_meters(
+        &self, target: Target, request: echo_protocol::MeterRequest,
+    ) -> io::Result<PlaybackMeters> {
+        self.open_target(Operation::SubscribePlaybackMeters { request }, Some(target))
+            .await.map(PlaybackMeters)
+    }
+
+    async fn subscribe_workspace(&self, paged: bool, deltas: bool, desktop: bool) -> io::Result<WorkspaceSubscription> {
+        self.open(Operation::Workspace(WorkspaceRequest::Subscribe { paged, deltas, desktop }))
             .await
             .map(WorkspaceSubscription)
     }
@@ -162,7 +184,7 @@ impl Client {
         target: Option<Target>,
     ) -> io::Result<serde_json::Value> {
         let wait_for_snapshot = request.waits_for_library_snapshot();
-        let budget = request.echo_link_timeout().map_or(Duration::from_secs(20), |time| time + Duration::from_secs(2));
+        let budget = request.workspace_timeout_override().map_or(Duration::from_secs(20), |time| time + Duration::from_secs(2));
         let mut stream = self.open_target(Operation::Workspace(request), target).await?;
         let reply = if wait_for_snapshot {
             response(&mut stream).await?
@@ -194,12 +216,16 @@ impl Client {
     }
 
     pub async fn track_tags(&self, payload: &[u8]) -> io::Result<Vec<u8>> {
+        self.track_tags_target(payload, None).await
+    }
+
+    pub async fn track_tags_target(&self, payload: &[u8], target: Option<Target>) -> io::Result<Vec<u8>> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         frame::validate_tag_size(payload.len())?;
         let mut stream = self
-            .open(Operation::TrackTags {
+            .open_target(Operation::TrackTags {
                 bytes: payload.len() as u32,
-            })
+            }, target)
             .await?;
         if !matches!(
             deadline(response(&mut stream)).await?,
@@ -330,7 +356,15 @@ impl Client {
 
     /// Stop the specific Core run selected by the caller.
     pub async fn shutdown_target(&self, target: Target) -> io::Result<()> {
-        let mut stream = self.open_target(Operation::Shutdown, Some(target)).await?;
+        self.stop_target(Operation::Shutdown, target).await
+    }
+
+    pub async fn quit_workspace(&self, target: Target) -> io::Result<()> {
+        self.stop_target(Operation::QuitWorkspace, target).await
+    }
+
+    async fn stop_target(&self, operation: Operation, target: Target) -> io::Result<()> {
+        let mut stream = self.open_target(operation, Some(target)).await?;
         match deadline(response(&mut stream)).await? {
             Response::ShuttingDown => Ok(()),
             _ => Err(invalid_response()),
@@ -360,7 +394,7 @@ impl Client {
             if expected.is_some_and(|expected| expected != target) {
                 return Err(io::Error::other(echo_protocol::Error::new(
                     echo_protocol::ErrorCode::WrongTarget,
-                    "Core restarted before shutdown",
+                    "Core restarted before the request",
                 )));
             }
             let mut stream = connect(&endpoint).await?;
@@ -385,6 +419,17 @@ pub struct WorkspaceSubscription(Stream);
 
 pub struct SignalLevelsSubscription(Stream);
 
+pub struct PlaybackMeters(Stream);
+
+impl PlaybackMeters {
+    pub async fn next(&mut self) -> io::Result<echo_protocol::MeterUpdate> {
+        match response(&mut self.0).await? {
+            Response::PlaybackMeter { update } => Ok(update),
+            _ => Err(invalid_response()),
+        }
+    }
+}
+
 impl SignalLevelsSubscription {
     pub async fn next(&mut self) -> io::Result<Option<[i16; 2]>> {
         match response(&mut self.0).await? {
@@ -397,6 +442,7 @@ impl SignalLevelsSubscription {
 pub enum WorkspaceUpdate {
     Snapshot(serde_json::Value),
     Progress { position_ms: u64 },
+    Quit,
 }
 
 impl WorkspaceSubscription {
@@ -411,6 +457,7 @@ impl WorkspaceSubscription {
         match response(&mut self.0).await? {
             Response::Workspace { value } => Ok(WorkspaceUpdate::Snapshot(value)),
             Response::WorkspaceProgress { position_ms } => Ok(WorkspaceUpdate::Progress { position_ms }),
+            Response::ShuttingDown => Ok(WorkspaceUpdate::Quit),
             _ => Err(invalid_response()),
         }
     }

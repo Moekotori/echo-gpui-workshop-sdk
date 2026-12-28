@@ -52,7 +52,7 @@ export function activate({ pages, playback, artwork, lyrics }) {
             height:Math.min(2160, Math.max(120, Math.floor(lyricsView?.height || (windowId ? 336 : 440)))),
             script:stageScript, audio:true, images:['jacket'],
             data:{ title:track?.title || 'Orbital', artist:track?.artist || '星轨', lines,
-                sequence:sequence ?? 0, alternate, cover:!!art },
+                sequence:sequence ?? 0, alternate, lyricsStage:!!lyricsView, cover:!!art },
             actions:[{ method:swap, label:'切换配色' }] };
         return { title, layout: {
             images: art ? { jacket: art.dataUrl } : {},
@@ -94,7 +94,7 @@ function orbital(scene, { keyframes, envelope, randomStream }) {
         }
         const breath = glow(t);
         for (let i=36;i>0;i--) d.circle(x,y,a*(1+i/33*breath),cool ? 0x45ffcf04 : 0xff864604);
-        // Draw the far arc, the disc, then the near arc to make a tilted ring.
+        // Draw the far and near particles on opposite sides of the artwork.
         function rings(near) {
             for (let i=0;i<520;i++) {
                 const angle = i*2.39996 + spin*(.55+i%7*.038);
@@ -109,16 +109,23 @@ function orbital(scene, { keyframes, envelope, randomStream }) {
             }
         }
         rings(false);
-        d.gradient(x-a,y-a,2*a,2*a,cool ? 0xb6fff4ff : 0xffdc8bff,cool ? 0x257eacff : 0xfb565eff,145,a);
-        d.circle(x,y,a*.94,0x141124ff);
-        for (let i=0;i<14;i++) {
-            d.circle(x,y,a*(.92-i*.038),i%2 ? 0x1a142aff : 0x292139ff);
-        }
-        if (data.cover && data.sequence === sequence) d.image(0,x-a*.65,y-a*.65,a*1.3,a*1.3,1,true,spin);
-        else {
-            d.gradient(x-a*.52,y-a*.52,a*1.04,a*1.04,accent,cool ? 0x308bafff : 0xea4965ff,155,a*.52);
-            d.circle(x+cos(spin)*a*.32,y+sin(spin)*a*.32,a*.065,ink);
-            d.circle(x,y,a*.078,0x24152fff);
+        if (data.lyricsStage) {
+            d.gradient(x-a,y-a,2*a,2*a,cool ? 0xb6fff4ff : 0xffdc8bff,cool ? 0x257eacff : 0xfb565eff,145,a);
+            d.circle(x,y,a*.94,0x141124ff);
+            for (let i=0;i<14;i++) {
+                d.circle(x,y,a*(.92-i*.038),i%2 ? 0x1a142aff : 0x292139ff);
+            }
+            if (data.cover && data.sequence === sequence) d.image(0,x-a*.65,y-a*.65,a*1.3,a*1.3,1,true,spin);
+            else {
+                d.gradient(x-a*.52,y-a*.52,a*1.04,a*1.04,accent,cool ? 0x308bafff : 0xea4965ff,155,a*.52);
+                d.circle(x+cos(spin)*a*.32,y+sin(spin)*a*.32,a*.065,ink);
+                d.circle(x,y,a*.078,0x24152fff);
+            }
+        } else {
+            const half=a*.74;
+            d.gradient(x-half-3,y-half-3,2*half+6,2*half+6,accent,dim,145,5);
+            if (data.cover && data.sequence===sequence) d.image(0,x-half,y-half,2*half,2*half,1,false,0);
+            else d.text('♪',x,y,half*.84,ink,.5,true);
         }
         rings(true);
         const align = wide ? 0 : .5, left = wide ? margin : w*.5, base = h*(wide ? .47 : .727);
@@ -130,7 +137,7 @@ function orbital(scene, { keyframes, envelope, randomStream }) {
         const ms = position*1000, lyrics = data.lines;
         while (line>=0 && lyrics[line][0]>ms) line--;
         while (line+1<lyrics.length && lyrics[line+1][0]<=ms) line++;
-        const subtitle = line>=0 && data.sequence===sequence ? lyrics[line][1] : '点击唱片切换轨道，按住加速';
+        const subtitle = line>=0 && data.sequence===sequence ? lyrics[line][1] : data.lyricsStage ? '点击唱片切换轨道，按住加速' : '点击封面切换轨道，按住加速';
         d.text(subtitle,left,base+min(95,h*.175),fit(subtitle,16),0xfff8ebdd,align);
         const bx=w-margin-82, by=margin-15;
         d.rect(bx,by,82,30,0x10122ad0,15);

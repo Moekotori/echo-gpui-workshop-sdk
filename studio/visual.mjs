@@ -1,4 +1,4 @@
-// a.rgb = accent, a.w = low-frequency energy. b.xy = normalized record center.
+// a.rgb = accent, a.w = low-frequency energy. b.xy = normalized artwork center.
 const signature = '(uv:vec2<f32>, time:f32, previous:vec3<f32>, a:vec4<f32>, b:vec4<f32>, c:vec4<f32>, d:vec4<f32>) -> vec3<f32>';
 export const passes = [
     `fn echoPass0${signature} {
@@ -90,6 +90,13 @@ export function paintStudio(scene,motion,editor) {
         d.channel(1,(draggingDisc?p.x:(disc?.x??.65)*cw)/w,(draggingDisc?p.y:(disc?.y??.5)*stageH)/h,w/h);
         const scale=Math.min(cw/640,stageH/408);
         d.channel(2,disc?146*scale*disc.scale*zoom/h:.31,reducedMotion?0:Math.exp(-3.5*Math.max(dt,.008)));
+        function jacket(x,y,r,opacity) {
+            if (cover) d.image(0,x-r,y-r,2*r,2*r,opacity,false,0);
+            else {
+                d.gradient(x-r,y-r,2*r,2*r,rgba(color,opacity),rgba(0x142847,opacity),135,r*.1);
+                d.text('♪',x,y,r*.84,rgba(0xffffff,opacity),.5,true);
+            }
+        }
         function controls(x,y) {
             for(const i of [2,0,1]) {
                 const center=x+(i===1?50:i===2?-50:0), enabled=[data.toggle,data.next,data.previous][i];
@@ -117,9 +124,7 @@ export function paintStudio(scene,motion,editor) {
         if (data.mode==='ribbon') {
             d.gradient(0,0,w,h,0x0e1625ff,0x202b40ff,90);
             const y=h/2;
-            d.circle(29,y,15,accent);
-            if(cover) d.image(0,14,y-15,30,30,1,true,angle);
-            else d.circle(29,y,5,dark);
+            jacket(29,y,15,1);
             const compact=w<640;
             if (!compact) {
                 d.clip(57,0,w*.24,h,()=>{
@@ -146,9 +151,7 @@ export function paintStudio(scene,motion,editor) {
             const y=h/2, x=Math.min(w-78,Math.max(w/2,233));
             if (w>310) {
                 const r=Math.min(22,h*.34);
-                d.circle(40,y,r,accent);
-                if (cover) d.image(0,40-r,y-r,r*2,r*2,1,true,angle);
-                else d.circle(40,y,r*.4,dark);
+                jacket(40,y,r,1);
                 d.clip(75,0,x-150,h,()=>{
                     d.text(data.title,76,y-9,14,ink,0,true);
                     d.text(data.artist,76,y+11,12,muted);
@@ -184,32 +187,37 @@ export function paintStudio(scene,motion,editor) {
                 if (layer.kind===0) {
                     const r=131*s*zoom;
                     width=height=2*r;left=x-r;
-                    d.circle(x,y+6*s,r*1.04,rgba(0x040713,.25*alpha));
-                    d.circle(x,y,r,rgba(0xcfe6ff,.36*alpha));
-                    d.circle(x,y,r*.991,rgba(0x080f1c,alpha));
-                    for(let k=0;k<10;k++){
-                        const a=r*(.95-k*.047);
-                        d.circle(x,y,a,rgba(0x91b4cd,.22*alpha));
-                        d.circle(x,y,a-.9,rgba(0x0c1422,alpha));
+                    if (data.mode==='lyrics') {
+                        d.circle(x,y+6*s,r*1.04,rgba(0x040713,.25*alpha));
+                        d.circle(x,y,r,rgba(0xcfe6ff,.36*alpha));
+                        d.circle(x,y,r*.991,rgba(0x080f1c,alpha));
+                        for(let k=0;k<10;k++){
+                            const a=r*(.95-k*.047);
+                            d.circle(x,y,a,rgba(0x91b4cd,.22*alpha));
+                            d.circle(x,y,a-.9,rgba(0x0c1422,alpha));
+                        }
+                        for(const offset of [0,Math.PI]){
+                            d.path(rgba(0xd1f7ff,.1*alpha),0,b=>{
+                                b.moveTo(x,y);
+                                for (let i=-4;i<=4;i++){
+                                    const t=angle+offset+i*.07-.83;
+                                    b.lineTo(x+Math.cos(t)*r*.98,y+Math.sin(t)*r*.98);
+                                }
+                                b.close();
+                            });
+                        }
+                        d.circle(x,y,r*.49,tint);
+                        if (cover) d.image(0,x-r*.47,y-r*.47,r*.94,r*.94,alpha,true,angle);
+                        else {
+                            d.circle(x,y,r*.41,rgba(0x142847,.88*alpha));
+                            d.text('E C H O',x,y-r*.21,12*s,tint,.5,true);
+                            d.text('33 ⅓',x,y+r*.2,10*s,rgba(0xffffff,alpha),.5);
+                        }
+                        d.circle(x,y,r*.052,rgba(0x070e20,alpha));
+                    } else {
+                        d.rect(x-r,y-r+6*s,2*r,2*r,rgba(0x040713,.25*alpha),r*.1);
+                        jacket(x,y,r,alpha);
                     }
-                    for(const offset of [0,Math.PI]){
-                        d.path(rgba(0xd1f7ff,.1*alpha),0,b=>{
-                            b.moveTo(x,y);
-                            for (let i=-4;i<=4;i++){
-                                const t=angle+offset+i*.07-.83;
-                                b.lineTo(x+Math.cos(t)*r*.98,y+Math.sin(t)*r*.98);
-                            }
-                            b.close();
-                        });
-                    }
-                    d.circle(x,y,r*.49,tint);
-                    if (cover) d.image(0,x-r*.47,y-r*.47,r*.94,r*.94,alpha,true,angle);
-                    else {
-                        d.circle(x,y,r*.41,rgba(0x142847,.88*alpha));
-                        d.text('E C H O',x,y-r*.21,12*s,tint,.5,true);
-                        d.text('33 ⅓',x,y+r*.2,10*s,rgba(0xffffff,alpha),.5);
-                    }
-                    d.circle(x,y,r*.052,rgba(0x070e20,alpha));
                 } else if (layer.kind===3) {
                     width=200*s;height=56*s;
                     left=x-width/2;

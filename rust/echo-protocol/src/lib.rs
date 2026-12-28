@@ -22,17 +22,27 @@ pub struct WorkspaceCapabilities {
     pub revision: u32,
     pub library_routes: bool,
     pub output_settings: bool,
+    pub network_output: bool,
     pub dsp_editor: bool,
     pub playback_zones: u8,
     pub playlist_updates: bool,
     pub command_receipts: bool,
     pub batch_commands: bool,
     pub workshop_sources: bool,
+    pub songbook_queue: bool,
+    pub listening_audio: bool,
+    pub workshop_source_details: bool,
+    pub workshop_search_selection: bool,
     pub workshop_commands: bool,
     pub workshop_controller: bool,
     pub workshop_app_providers: bool,
     pub workshop_discovery: bool,
     pub signal_levels: bool,
+    pub playback_meters: bool,
+    pub quit_workspace: bool,
+    pub lyrics_folders: bool,
+    pub rhythm: bool,
+    pub vocal_separation: bool,
 }
 
 impl WorkspaceCapabilities {
@@ -40,17 +50,27 @@ impl WorkspaceCapabilities {
         revision: WORKSPACE_REVISION,
         library_routes: true,
         output_settings: true,
-        dsp_editor: false,
+        network_output: true,
+        dsp_editor: true,
         playback_zones: 2,
         playlist_updates: true,
         command_receipts: true,
         batch_commands: true,
         workshop_sources: true,
+        songbook_queue: true,
+        listening_audio: true,
+        workshop_source_details: true,
+        workshop_search_selection: true,
         workshop_commands: true,
         workshop_controller: true,
         workshop_app_providers: true,
         workshop_discovery: true,
         signal_levels: true,
+        playback_meters: true,
+        quit_workspace: true,
+        lyrics_folders: true,
+        rhythm: true,
+        vocal_separation: true,
     };
 
     pub fn supports_desktop(self) -> bool {
@@ -331,6 +351,25 @@ pub struct Request {
 
 pub const CANCEL_WORKSPACE_SCAN: u8 = b'c';
 
+/// One demand-driven subscription per playing zone and desktop. The socket
+/// is bound to the Core run and is discarded on seek, pause or song change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeterRequest {
+    pub sequence: u64,
+    pub seek: u64,
+    pub spectrum: bool,
+    pub headroom: bool,
+    pub lyrics: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub enum MeterUpdate {
+    Spectrum { input: Vec<f32>, output: Vec<f32>, levels: Option<[i16; 2]> },
+    Headroom(Option<[Option<i16>; 5]>),
+    LyricOnsets([u64; 6]),
+    Heartbeat,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub enum AlbumLoudnessEvent {
     Progress(usize, usize),
@@ -347,9 +386,18 @@ pub enum Operation {
     ShareLibrary,
     SubscribeWorkshopDiscovery,
     ServeWorkshopApp { app: String, contributions: workshop::AppContributions },
-    ServeWorkshopSources { plugin: String, sources: Vec<workshop::Source> },
+    ServeWorkshopSources {
+        plugin: String,
+        sources: Vec<workshop::Source>,
+        /// Granted by the desktop when it authorizes the original plugin package.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        source_relay: bool,
+    },
     Subscribe,
     SubscribeSignalLevels,
+    SubscribePlaybackMeters { request: MeterRequest },
+    /// A same-user, zone-scoped stream of framed room controls and encoded Opus packets.
+    ListeningAudio,
     Catalog {
         category: Category,
         parent: Option<String>,
@@ -371,6 +419,8 @@ pub enum Operation {
     Workspace(WorkspaceRequest),
     /// An idle main workspace can yield its lease only after a failed transport probe.
     ReleaseStalledWorkspace { expected: Boundary },
+    /// An explicit user request to exit the desktop and its background Core.
+    QuitWorkspace,
     Shutdown,
 }
 
@@ -382,6 +432,9 @@ pub enum WorkspaceRequest {
         paged: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deltas: bool,
+        /// Only a desktop that provides its own tray may replace the Core icon.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        desktop: bool,
     },
     Catalog {
         query: serde_json::Value,
@@ -399,6 +452,8 @@ pub enum WorkspaceRequest {
         page: u32,
         version: QueueVersion,
     },
+    /// Resolve a shared thumbnail on the owning Core. No media grants cross IPC.
+    QueueCover { version: QueueVersion, index: usize, track_id: String },
     WorkshopHost { app: String, method: String, input: serde_json::Value },
     WorkshopCommands { caller: String, action: workshop::Commands },
     WorkshopCatalog { action: workshop::Catalog, caller: String, input: serde_json::Value },
@@ -448,6 +503,18 @@ impl WorkspaceRequest {
                 && fields.get("RestoreLibrary").is_some_and(serde_json::Value::is_string))
     }
 
+    pub fn workspace_timeout_override(&self) -> Option<std::time::Duration> {
+        // Network handoff can include two separately bounded exchanges:
+        // establishing the session, then loading and starting the stream.
+        if let Self::Output { operation } = self
+            && operation.get("SelectNetworkDevice").and_then(|device| device.get("id"))
+                .is_some_and(serde_json::Value::is_string)
+        {
+            return Some(std::time::Duration::from_secs(36));
+        }
+        self.echo_link_timeout()
+    }
+
     pub fn echo_link_timeout(&self) -> Option<std::time::Duration> {
         let Self::EchoLink { operation } = self else { return None };
         let transfer = operation.get("Send").is_some() || operation.get("Save").is_some();
@@ -460,6 +527,7 @@ impl WorkspaceRequest {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Response {
     Snapshot(Snapshot),
+    ListeningAudioReady,
     WorkshopSourcesReady,
     WorkshopAppReady,
     WorkshopDiscovery { bytes: u32 },
@@ -493,6 +561,7 @@ pub enum Response {
     SignalLevels {
         levels: Option<[i16; 2]>,
     },
+    PlaybackMeter { update: MeterUpdate },
     ShuttingDown,
     Rejected(Error),
 }

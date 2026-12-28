@@ -33,7 +33,7 @@ export function activate(context) {
     }
     registerApplication(pages,{
         title:'Station · 音乐工作台',start:'songs',player:false,routes,
-        intro:[text('Station','title'),text('浏览曲库、整理歌单、管理播放队列。可随时退出并返回这里。','muted')],
+        intro:[text('Station','title'),text('退出应用后音乐继续播放。','muted')],
         async decorate({page,action,id,links,notice}) {
             const {scene,images}=await transport.render(action);
             const tabs=links.map(link=>link.page===id

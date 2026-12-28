@@ -72,8 +72,17 @@ impl Client {
         plugin: String,
         sources: Vec<Source>,
     ) -> io::Result<Connection> {
+        self.serve_desktop_sources(plugin, sources, false).await
+    }
+
+    pub async fn serve_desktop_sources(
+        &self,
+        plugin: String,
+        sources: Vec<Source>,
+        source_relay: bool,
+    ) -> io::Result<Connection> {
         let mut stream = self
-            .open(Operation::ServeWorkshopSources { plugin, sources })
+            .open(Operation::ServeWorkshopSources { plugin, sources, source_relay })
             .await?;
         match deadline(response(&mut stream)).await? {
             Response::WorkshopSourcesReady => Ok(Connection(stream)),

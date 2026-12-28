@@ -1,7 +1,7 @@
 // Project files contain an allowlisted drawing model, never the page or its script.
 import { durations, repeats, triggers, easing, bands, maxKeys, timing, preset } from './motion.mjs';
 
-export const types = ['唱片','曲名','艺术家','频谱','时间','光点','歌词'];
+export const types = ['封面','曲名','艺术家','频谱','时间','光点','歌词'];
 export const names = ['潮汐','余晖','星夜'];
 export const make = (kind,x=.5,y=.5,scale=1) => ({kind,x,y,scale,alpha:1});
 export const clone = value => structuredClone(value);

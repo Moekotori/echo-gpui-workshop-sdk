@@ -1,0 +1,19 @@
+{
+  "type": "echo-workshop-item",
+  "schemaVersion": 1,
+  "id": "community.library-tools-example",
+  "title": "曲库工具示例",
+  "version": "1.2.0",
+  "content": { "kind": "plugin-package" },
+  "gpui": {
+    "protocol": 1,
+    "entry": "plugin.mjs",
+    "requires": {
+      "commands": [
+        "library.search", "library.previewTextPlaylist", "library.createTextPlaylist",
+        "queue.getState", "queue.createPlaylist", "metadata.read", "metadata.preview",
+        "metadata.providers", "covers.providers", "history.week", "playback.getStopPlan"
+      ]
+    }
+  }
+}

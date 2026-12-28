@@ -1,0 +1,16 @@
+{
+  "type": "echo-workshop-item",
+  "schemaVersion": 1,
+  "id": "community.mv-overlay-example",
+  "title": "MV 透明浮层示例",
+  "version": "1.1.0",
+  "content": { "kind": "plugin-package" },
+  "gpui": {
+    "protocol": 1,
+    "entry": "plugin.mjs",
+    "requires": { "features": [
+      "pages.mvOverlay.transparent", "pages.mvOverlay.data",
+      "pages.mvOverlay.controls", "pages.mvOverlay.avoid"
+    ] }
+  }
+}

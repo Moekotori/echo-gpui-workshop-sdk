@@ -1,6 +1,40 @@
 # ECHO GPUI Workshop SDK
 
+Create an [audio workbench](audio-workbench/README.md) with `node sdk.mjs init my-studio --template audio-workbench`. Analyze local songs, cut highlights, export a batch, split a CUE image or inspect the library. Desktop plugins use `audio.workbench` to watch progress, cancel work and page through reports. Analysis requires `audio:canvas`. File operations require a native page action.
+
 [All developer SDKs](SDK.en.md) · [中文开发指南](README.md) · [Download](https://github.com/Moekotori/echo-gpui-workshop-sdk/releases/latest)
+
+## Library and playback tools
+
+Try the read-only commands in the `library-tools` template. Run `node sdk.mjs preview library-tools --command organize` to inspect the sample inbox, issue counts and backup setting. Use `--command listening` for listening habits or `--command sound` for gain, sample rate conversion and output history.
+
+Check `await context.describe()` before calling optional commands. If it lists `host.environment`, call `await context.environment()` to check local review, privacy, network and audio support. Standalone apps use the target Core's command list. Dialogs, file pickers and page listeners require the desktop runtime.
+
+Laboratory access is separate from DSP access. Check `(await context.environment()).laboratory`. For vocal separation, `await context.audio.getVocalSeparation()` reports platform support, authorization and availability for the current track separately. When the feature is unavailable or unauthorized, ignore the model and progress fields. Starting requires a desktop confirmation and may also require a model download.
+
+| Task | Working with the SDK |
+| --- | --- |
+| Rate and annotate music | `library.trackReviews(ids)` reads 1–256 local IDs in order, skipping missing tracks. Use `setTrackRatings(ids, stars)` with 1–5 stars or null. Pass both fields to `setTrackNote(id, {alias, note})`. The limits are 120 and 512 characters. Empty strings remove the note. |
+| Organize playlists | Page through `inbox`, `changes`, `notes`, `versionGroups`, `playlistDuplicates`, `playlistRevisions` and `comparePlaylists` from page 1. Reorder at most 50 item IDs with `reorderPlaylistItems`. Use `editLinkedTracks(previous, tracks)` to link 2–100 tracks, preserving the previous ID order from `linkedTracks`. An empty second list unlinks them. |
+| Review and replay | Use `history.streak()`, `clock()`, `review()` and `tracks({kind:'topTracks'}, query)`. Carry the returned snapshot into `playSelection`. For one record use `history.replay(row.id, {...query, page, snapshot})`. Pass a fresh queue ID to `queue.replaceWithHistory` or `replaceWithSample`. |
+| Check library health | Read `library.folderSettings()` and `folderHealth({root, filter:'Lyrics'})`. Follow the cursor. Page through `issues({state:'pending'})` with the last item's kind and ID. Pass the original issue to `reviewIssue(issue, 'done')` so the host can reject stale decisions. Use `metadata.reload(id)` after editing tags externally. |
+| Set sound controls | Read `audio.output.getProcessing()` and update one field with `setProcessing({setting:'targetTenthsLufs', value:-180})`. The unit is 0.1 LUFS. `setSrcRate(null)` disables SRC. Use `audio.dsp.getEqualizer()`, `editEqualizer`, `getControls`, `setControl` and `scenes` where available. The host enforces audio entitlements. Meter readings may be null. |
+
+Call `library.checkIssues()`, backup and scan operations, `files.exportHistory`, `files.exportFolderLyrics` and `files.exportPortablePlaylist` in a desktop page action. The last command copies audio and a playlist into a new folder. Check for cancellation and partial failures. Offline previews simulate cancellation and keep edits in memory. Use the unsubscribe functions returned by `onPolicyChanged`, `history.onChanged`, `library.onWatchChanged`, `audio.onLevels`, `audio.output.onProcessingChanged` and `audio.dsp.onChanged` when leaving a page.
+
+Run `node sdk.mjs init my-tools --template library-tools` and `node sdk.mjs preview my-tools --command inspect`. The [sample](library-tools/plugin.mjs) searches the library, matches a text playlist, saves the queue and previews file tag changes. Check the [type declarations](starter/echo-workshop.d.ts) for arguments and return values. The [Chinese guide](library-tools/README.md) includes worked examples.
+
+Try `node sdk.mjs preview my-tools --command broadcasts` for podcast resume points and favorite stations. Use `--command upcoming` for the planned queue, known waiting time and software volume. Both commands check host support before reading data. Offline preview uses fixtures and keeps changes in memory.
+
+Use `podcasts.directories()` and `podcasts.search(directory, query)` to find public feeds from another enabled provider. To resume the next episode, call `podcasts.play(feedId)`. Use `radio.search({tag:'jazz'})`, `radio.add(url, {name})` and `radio.play(station.id)` for internet radio. Saved entries expose IDs and display metadata. Only public directory hits expose URLs. Page actions can request confirmation for `podcasts.unsubscribe` and `radio.remove`, or open the native picker with `files.importStations` and `files.exportStations`. An exported M3U contains the stream addresses. Subscribe to `media.onBroadcastChanged` for station titles and changes between music and broadcasts.
+
+`playback.getSmartRadio()` describes recommendations from the music library. Send its current candidate unchanged to `playback.radioFeedback(candidate, keep)`. On a stale candidate, fetch a new snapshot before asking the listener again. `queue.getUpcoming({queueId})` returns up to three planned successors. `queue.getStats()` reports known seconds and separate unknown-duration counts. `playback.setSoftwareVolume` takes either linear gain (0–1) or dB (−120–0). A muted volume has `db: null`. The standalone client supports these commands without native dialogs or plugin event listeners.
+
+Use `context.describe()` to detect optional commands and events. Fetch a fresh `queueId` before an edit and use `occurrenceId` to distinguish repeated tracks. Pass a track ID as the second argument to `library.playQuery` to start at a matching song while keeping the search filter. Use `playback.getPreferences` for the effective settings and `setPlaylistRule(id, null)` to clear overrides. Saved skip offsets are in milliseconds. Loop points and seek positions are in seconds.
+
+Only a user-triggered page action can request native file dialogs, navigation or confirmation. File tag writes require the revision from `metadata.read` and user confirmation. Cancellation returns `null`. A `tags-changed` error requires a fresh preview. Offline preview simulates cancellation and never edits a recording.
+
+Read `sources.list()` and check each provider's capabilities before using `detail`, `artistAlbums`, `albumShelf` or `getTrackLike`. A caller can read a different provider's like state. Only the owning plugin can change it. Use `onProvidersChanged` on lyrics, metadata and cover providers, and `onChanged` on sources and commands, to refresh cached lists. Standalone controllers can use `watchDiscovery()` for sources and commands.
 
 ## Native page slots and shared hooks
 
@@ -81,6 +115,35 @@ The [video catalog example](mv-source/plugin.mjs) accepts a configurable HTTPS J
 node sdk.mjs preview mv-source --mv catalog --track '{"title":"Flower","artist":"MDN"}'
 node sdk.mjs preview mv-source --mv catalog --track '{"title":"Flower","artist":"MDN"}' --query sintel --candidate sintel
 ```
+
+### Transparent MV overlays
+
+Add `pages.mvOverlay.transparent` to `gpui.requires.features`. In the plugin that supplies the selected MV, register one page with `presentation: 'mv-overlay'`. Reuse that registration if the plugin already has a card. Return `overlay: { mode: 'transparent' }` with one drawing scene as `layout.body`. This removes the host background, corners, border, shadow, title bar, buttons and auto-hide behavior. Omitting `mode` keeps the existing card.
+
+The [offline example](mv-overlay/plugin.mjs) provides a self-contained painter and a `registerOverlay(ctx)` function. Copy both into your provider and await the function during activation. Include the three additional feature names from the sample manifest when using the full example. The example has no video provider or network access. The plugin owns comment retrieval, caching and lane layout.
+
+- Use `await ctx.mv.getPlayback()` for a one-off snapshot. The page receives `mvPlayback` on open. Both are null outside this provider's MV stage. The snapshot can have a null `sourceId` while waiting for a video. `currentTime` is video time in seconds with rate, start, alignment and manual offsets already applied. `paused` reflects the transport and `playing` tells you whether the picture is advancing.
+- Subscribe with `const off = ctx.mv.onPlayback(({type, playback}) => { … })`. Call `off()` to unsubscribe. Events include `stageEnter`, `sourceChanged`, `play`, `pause`, `seeking`, `seeked`, `seekCancelled`, `timeChanged`, `rateChanged`, `viewportChanged`, `visibilityChanged` and `stageExit` (null playback). Synchronous seeks deliver both edges in order.
+- The host refreshes transparent pages when the video changes. It binds page and action results to the video at invocation and hides mismatched data. For background work, capture `sourceId` before loading, discard late results for old IDs, set `overlay.sourceId` to the captured ID and use `ctx.mv.setOverlayData` for data updates or `ctx.pages.invalidate(id)` for layout changes. Use your own recording and episode keys for durable caches.
+- Keep `timingSourceLabel` (defaults to `sourceLabel`) and `page` stable across quality changes. Keep the same scene key and script to retain its closure. Use `scene.onData` to receive updated data. Seeking, fullscreen changes and lyric toggles retain the scene.
+- `scene.onFrame` runs before the required `scene.onUpdate` only while visible and advancing. Draw from `frame.mv.currentTime` in `onUpdate` so a paused seek, resize or data change can paint one still. There is no need for timers or polling. Default cap is 60 fps. Set `maxFps: 0` to follow the display. Use a single scene without audio, GPU shaders, keyboard, wheel or fullscreen capture.
+- `overlay.rect` defaults to the visible video excluding letterboxes. For example, `{x:.05, y:.12, w:.9, h:.46, unit:'fraction'}` uses 0–1 fractions of each axis. The default unit is logical `px`. Sizes must be positive and the host keeps the rectangle inside the picture. User changes are saved as proportions per plugin, page and `placementKey`, overriding initial bounds on restart, resize and fullscreen changes. Use a new key to start a different layout.
+- Drag the top-center grip (100 × 22 logical pixels, 44 down from the top, smaller when needed) to move. Drag edges and corners to resize. Set up to 32 overlay-local `regions` with `{ action, rect }` and `move/n/s/e/w/ne/nw/se/sw`, or set `[]` for no host gestures. Only these regions and explicit `draw.hit` or `draw.slider` targets receive input. Transport controls and the MV settings drawer take priority.
+- In the example, turn on “显示调节手柄” in the settings card to highlight the four corners and move grip. This draws hints without adding hit regions. Locking the overlay hides them. Reset or reload the plugin to turn them off.
+- Use `frame.width/height` as the actual canvas size. `frame.mv` includes `x/y`, `videoWidth/videoHeight`, `fullscreen` and `scaleFactor`. The host applies DPI scaling. Positions and fonts use logical pixels. Colors are unsigned, straight-alpha `0xRRGGBBAA`, from `00` transparent to `ff` opaque. `overlay.opacity` and nested `draw.layer(alpha, paint)` multiply opacity in 0–1. Invisible overlays and zero overlay opacity disable painting and input.
+- `draw.clip(x,y,w,h,paint)` clips drawing and hit areas. `draw.measureText(text,size,bold)` returns the same single-line advance and line height used by `draw.text`, excluding effects. The text anchor is vertically centered. Stroke width is 0–4, shadow offsets are ±32 per axis. Cache measurements for busy scenes. Each frame allows 256 measurements totaling 16 KiB with a 1024-byte limit per call.
+
+Run `node mv-overlay/check.mjs` to check data windows, paused seeks, source changes, settings and grips offline. Run `node sdk.mjs preview mv-overlay --page comments --scene-width 1280 --scene-frames 6` from the SDK directory for drawing statistics. Headless preview simulates the clock and estimates widths. Check native typography and interaction in the desktop host. See the [type declarations](starter/echo-workshop.d.ts) for the complete API.
+
+**Updating long timelines**
+
+Declare `pages.mvOverlay.data` and send a complete, rolling JSON window of up to 256 KiB with `await ctx.mv.setOverlayData({sourceId, seekRevision, data, requestAt})`. The host retains only the latest window, replaces scene data through `onData` and repaints even when paused. The script closure and settings stay mounted. Use IDs captured before loading. A stale source, closed stage or expired seek revision returns `false`. Omit the revision to keep data across seeks. With a revision guard the scene falls back to the initial page data after a seek, so start asynchronous scenes with an empty window.
+
+Set `requestAt` to an absolute video time. The host emits one `overlayDataNeeded` event when visible and advancing at or beyond that time, at least 0.25 video seconds after the update. Each update replaces the reminder. Omit the time to cancel. A seek, source change or exit clears it. Refill on `sourceChanged`, `seeked`, `timeChanged` and `overlayDataNeeded`. Keep still-visible items in the new window and prepare extra data ahead of the reminder. See the [working example](mv-overlay/plugin.mjs).
+
+With `pages.mvOverlay.controls`, register one extra page with `presentation: 'mv-controls'` for native settings. It opens from the overlay row in MV settings, independently of the transparent drawing. A new nonempty `overlay.revision` can also open it. The host remembers visibility and geometry lock. Locking leaves custom actions available. Reset restores the initial rectangle. Use `viewport.enabled` and `viewport.locked` for user preferences and `playback.visible` for actual visibility.
+
+With `pages.mvOverlay.avoid`, `playback.viewport.avoid` and `frame.mv.avoid` expose nullable `playerBar`, `caption`, `hologram` and `transport` boxes as `[x,y,w,h]`. Subtract `frame.mv.x/y` to convert from video coordinates to overlay coordinates. The caption uses measured bounds. Control areas reserve space through fades. Only geometry is exposed, and the plugin chooses how to lay out the content.
 
 ### Stateful MV providers
 
@@ -172,6 +235,10 @@ Use `audio.getSignalPath()` to display the current input format, output, DSP sta
 
 Call `context.pages.register(id, { title }, open)` during activation to add a sidebar page. Selecting it opens the returned native UI in the main content area. Register each page with its own ID so users can switch between pages and revisit them with Back and Forward.
 
+Set `sidebarIconPath` per page in the second argument to `context.pages.register` or in an original ECHO manifest's `contributes.panels[]` entry. See the [starter](starter/plugin.mjs). Supply up to 1024 bytes of SVG path data (`d`) in a 24 × 24 viewBox. ECHO draws a 1.9-unit stroke in the sidebar color with round caps and joins and no fill. The icon follows theme and selection changes and leaves sidebar visibility unchanged.
+
+Check support with `(await context.describe()).features.includes('pages.sidebarIconPath')`. You can skip this check if the default icon is acceptable. Older hosts, missing paths and malformed paths use the default plugin icon.
+
 With `pages.sidebarVisibility`, set `sidebar: false` for a page opened from plugin management or through a `pageLink`. Main lyrics, desktop lyrics, companion lyrics, and lyrics settings pages stay off the sidebar by default. Set `sidebar: true` to give one of these pages a sidebar shortcut.
 
 Call `context.pages.registerAction(id, ({ fields, data, signal }) => ...)` during activation. Use the returned method on header buttons (`headerActions`), page buttons, row actions or a field commit. Fields are submitted as strings. Return a new page to update the view. Persist changes with `context.storage`. Existing `handle` methods keep working.
@@ -213,6 +280,12 @@ Use `await sources.list()` to discover enabled providers. Each descriptor contai
 The player resolves the stream when it needs to play. Use a stable `providerTrackId` and return playable URLs and credentials only from `resolve`. Queue snapshots persist the reference and display metadata. Restored entries need the provider enabled and signed in when applicable. When connected to a matching local Core, an enabled desktop provider shares its catalog and live login session with other controllers. Queue commands target the controller’s selected zone. Stopping the provider withdraws it. Restarting it with the same IDs makes queued references playable again.
 
 For playback with the desktop closed, run `echo-server --local-core --database /path/to/library.sqlite --workshop-source community.stream-library`. Repeat the flag for additional providers. Install and approve the exact package in the workshop store beside the Core database, then stop its desktop instance before starting the Core. The Core opens the installed revision and its plugin data. Providers that need a login must restore their credentials when starting headless.
+
+## Match a local track before playback
+
+Declare `sources.localMatch` and call `sources.registerLocalMatch(async ({ track, signal }) => [])` once during activation. The host calls the first enabled matcher in plugin ID order while preparing a local lossy track. See [LocalMatchTrack and LocalMatchCandidate](starter/echo-workshop.d.ts). Return up to three ranked `{ source, track, lyricsProvider? }` references from registered providers. Include a stable track ID and positive duration in seconds. The optional lyrics provider belongs to the source plugin. Keep URLs and credentials in the provider and leave the queue untouched.
+
+Stop work on cancellation. Matching, source resolution and FLAC verification share a 2.25 second deadline. The player keeps the original audio on timeout and can use an exact lyrics reference even if the stream fails verification. Privacy mode and disabled networking skip matching.
 
 ## Native lyrics pages
 
@@ -340,7 +413,7 @@ With `audio:dsp-ui`, a host button can open the VST3 manager using `lyricsView.o
 
 ## Native theme extension
 
-A theme package's `theme.json` carries colors that original ECHO also reads. To switch on signature decor in GPUI, put `gpui-theme.json` beside it and list it in the manifest's `files`. Original ECHO ignores the file, so one package works in both. Hosts whose `features` include `themes.native` support it. See the [schema](schemas/gpui-theme.schema.json) and the [The Dark Side of the Moon](../../extensions/dark-side-of-the-moon/) package.
+A theme package's `theme.json` carries colors that original ECHO also reads. To switch on signature decor in GPUI, put `gpui-theme.json` beside it and list it in the manifest's `files`. Original ECHO ignores the file, so one package works in both. Hosts whose `features` include `themes.native` support it. See the [schema](schemas/gpui-theme.schema.json) and the [The Dark Side of the Moon](extensions/dark-side-of-the-moon/README.md) package.
 
 - `light` and `dark` each set the decor colors: a three-stop `titlebar` wash, two `selected` sidebar colors, two `progress` colors, the `like` heart and the tab `mark`. `wash` and `washAngle` lay a three-color gradient under the whole window. `spectrum` lists six bands from low to high for the spectrum parts; without it the host splits the progress colors into six.
 - `mark` picks the active tab mark: `zigzag`, `meter`, `wave`, `cursor`, `dimension`, `seal` or `prism`.

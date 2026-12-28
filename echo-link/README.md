@@ -50,6 +50,8 @@ Check `capabilities.playbackActions` before showing controls. `seek` uses `posit
 
 Use a distinct `requestId` for each intended v2 action. The host remembers recent IDs per client with a capacity and expiry. After a lost response, refresh state before deciding whether to reissue a write. The SDK performs no automatic write retries. For snapshots compare `epoch` and `revision`; a new connection starts with a fresh snapshot. Close each event iterator when its view closes. Reconnect with backoff after disconnects and check authorization through `status()` if the stream ends unexpectedly.
 
+Treat `queueId` and `currentQueueId` as opaque strings. They identify the playback instance, queue revision and position. After a restart or upgrade, v1 and v2 reject stale or unscoped IDs with `409 stale_queue`. Discard the cached page and fetch a new one before accepting another edit.
+
 ### Library, media and transfers
 
 | Method and path | Request and response |

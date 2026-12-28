@@ -7,6 +7,9 @@ pub struct Source {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<SourceCapabilities>,
+    /// Older provider connections only understand search, browse and resolve.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub catalog_details: bool,
     #[serde(default)]
     pub browse: bool,
 }
@@ -18,6 +21,9 @@ pub enum Catalog {
     Labels,
     Search,
     Browse,
+    Detail,
+    AlbumShelf,
+    TrackLike,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -31,6 +37,9 @@ pub struct Call {
 pub enum Method {
     Search,
     Browse,
+    Detail,
+    AlbumShelf,
+    TrackLike,
     Resolve,
     ReleaseStream,
 }
@@ -40,6 +49,9 @@ impl Method {
         match self {
             Self::Search => "contribution.search",
             Self::Browse => "contribution.browse",
+            Self::Detail => "contribution.detail",
+            Self::AlbumShelf => "contribution.albumShelf",
+            Self::TrackLike => "contribution.trackLike",
             Self::Resolve => "contribution.resolve",
             Self::ReleaseStream => "contribution.releaseStream",
         }
